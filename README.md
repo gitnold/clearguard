@@ -6,10 +6,9 @@ payment. Pollar provides Google sign-in, a Solana wallet, payment submission,
 and optional sponsored transfer fees.
 
 The working Pollar checkout is an application-level policy flow, not an
-on-chain vault. The Anchor Policy Vault source is implemented and verified by
-unit and local-validator integration tests. Its devnet program ID is
-`9p76d8FbQMSfsRid1NUokJEbTAwWfon55SbsA8QZhGGK`; the vault is not yet connected
-to the Pollar checkout.
+on-chain vault. The Anchor Policy Vault is implemented, tested, and deployed on
+devnet at `9p76d8FbQMSfsRid1NUokJEbTAwWfon55SbsA8QZhGGK`; the vault is not yet
+connected to the Pollar checkout.
 
 ## What works in this repo
 
@@ -32,7 +31,7 @@ to the Pollar checkout.
 - A separate Anchor vault with owner deposits/withdrawals, operator-only
   allowlisted transfers, per-transfer and rolling daily caps, owner freeze
   controls, timelocked cap/allowlist updates, operator rotation, and pending
-  change cancellation. It is prepared for devnet but is not part of the
+  change cancellation. It is deployed on devnet but is not part of the
   checkout flow.
 
 ## Run locally
@@ -123,12 +122,28 @@ Deployment details:
   and `anchor keys sync --provider.cluster localnet`, commit the updated IDs,
   and rebuild before deploying.
 - An interrupted deploy can leave `target/deploy/clearguard-upgrade-buffer.json`
-  and a partial on-chain buffer. `anchor deploy` resumes it once the deployer is
-  funded. To abandon it instead, use
+  and a partial on-chain buffer. `anchor program deploy` resumes it once the
+  deployer is funded. To abandon it instead, use
   `solana program close <BUFFER_ADDRESS> --url devnet --keypair "$WALLET"`;
   reclaiming also needs SOL.
 - Do not commit keypairs or private keys, and do not put key material in
   `.env.local` values.
+
+Current devnet deployment (deployed 2026-11-29):
+
+- Program: `9p76d8FbQMSfsRid1NUokJEbTAwWfon55SbsA8QZhGGK` —
+  [Solana Explorer](https://explorer.solana.com/address/9p76d8FbQMSfsRid1NUokJEbTAwWfon55SbsA8QZhGGK?cluster=devnet)
+- ProgramData: `4g8gtj3eEZTpK2gWZ3DbFdXq9oEcZPk2Vq4qH2JTkopH`; upgrade
+  authority: `DeFHjJwLWp5sakG9PUtftBrZHw4xHwXyEd66g4NvEJtQ`
+- IDL uploaded on-chain with the program (metadata account
+  `2qTnX3LX7czMaHmoTogSd3BVQErknzcxQxPHqEN33nNM`).
+- Live smoke test passed: `initialize_vault`
+  (`4nMztLTEHScSBxQ9TG6js2WhZ92rbzo9WBvCUFVs3wTt7Wx1vCmR35KQEcDVQY2puPwS6aEp74XkhgiiEq4bEifa`),
+  deposit, allowlisted `execute_transfer`
+  (`2qfK8wj6ss8CQPcPXWRu5HgXZFzyrd3Ek8CyfS4B99Aa9v29zPJS95gXMY5JfYiHzSKr2pFXTv99x4EurbEtAURH`),
+  freeze rejection, unfreeze, and owner withdrawal. Remaining deployer balance
+  is about 0.86 SOL, enough for further upgrades but should be topped up before
+  heavy use.
 
 ## Demo flow
 
@@ -152,10 +167,11 @@ Deployment details:
 - The payment preflight is server-side application logic. It is not a Solana
   program guard; a client that bypasses this web app can submit other
   transactions.
-- The Anchor program has a committed devnet program ID and local-validator
-  coverage, but deployment still requires a funded deployer wallet. Do not
-  reuse the app owner's wallet as the program upgrade authority. The current
-  Pollar checkout sends directly to the merchant and does not use this vault.
+- The Anchor program is deployed on devnet and has local-validator coverage;
+  upgrades require SOL in the deployer wallet and the private program keypair.
+  Do not reuse the app owner's wallet as the program upgrade authority. The
+  current Pollar checkout sends directly to the merchant and does not use this
+  vault.
   The vault is a separate custodial flow: users deposit tokens into a
   PDA-controlled account, and the configured operator releases only
   policy-approved transfers. The vault owner can withdraw their own tokens.
@@ -171,9 +187,9 @@ Deployment details:
 - Pollar's sponsored-fee behavior depends on your Pollar dashboard and funded
   fee wallet. This repository cannot enable sponsorship by itself.
 
-Before claiming on-chain enforcement, the vault still needs a funded, reviewed
-Devnet deployment and an explicitly separate checkout path that routes
-transfers through the vault. A vault deposit puts
+Before claiming on-chain enforcement for checkout, the app still needs an
+explicitly separate checkout path that routes transfers through the vault. A
+vault deposit puts
 tokens under the program's PDA authority until the owner withdraws them or the
 authorized operator releases them. Never use mainnet funds with this prototype.
 

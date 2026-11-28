@@ -61,7 +61,7 @@ if [[ -f "target/deploy/${PROGRAM_NAME}-upgrade-buffer.json" ]]; then
 fi
 
 echo "==> Deploying $PROGRAM_NAME ($PROGRAM_ID) to devnet"
-anchor deploy \
+anchor program deploy \
   -p "$PROGRAM_NAME" \
   --provider.cluster devnet \
   --provider.wallet "$WALLET" \
