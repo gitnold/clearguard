@@ -20,3 +20,31 @@ export interface CheckResponse {
   findings: Finding[];
   spokenSummary: string;
 }
+
+export interface PaymentCheckRequest {
+  destination: string;
+  amount: string;
+  mint: string;
+}
+
+export interface PaymentCheckResponse {
+  decision: "allow" | "block";
+  findings: Finding[];
+  policy: {
+    maxAmount: string;
+    merchantAddress: string;
+  };
+}
+
+export interface PaymentConfirmationRequest {
+  signature: string;
+  payer: string;
+  amount: string;
+}
+
+export interface PaymentConfirmationResponse {
+  status: "pending" | "confirmed" | "failed";
+  signature: string;
+  slot?: number;
+  error?: string;
+}

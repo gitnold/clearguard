@@ -2,8 +2,11 @@
 seeds = false
 skip-lint = false
 
+[programs.localnet]
+clearguard = "C5xTfdXyCQsHFpbeBqy3d4JnrcqvV5ZRiDHEAomUxSek"
+
 [programs.devnet]
-clearguard = "REPLACE_WITH_DEVNET_PROGRAM_ID"
+clearguard = "C5xTfdXyCQsHFpbeBqy3d4JnrcqvV5ZRiDHEAomUxSek"
 
 # Pin the toolchain so AVM does not probe Cargo.toml and prompt mid-install.
 [toolchain]
