@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { evaluatePayment } from "@/app/lib/paymentPolicy";
+import { assessPayment } from "@/app/lib/paymentPreflight";
 import type {
   PaymentCheckRequest,
   PaymentCheckResponse,
@@ -7,14 +7,24 @@ import type {
 
 function isPaymentCheckRequest(value: unknown): value is PaymentCheckRequest {
   if (typeof value !== "object" || value === null) return false;
-  return (
-    "destination" in value &&
-    typeof value.destination === "string" &&
-    "amount" in value &&
-    typeof value.amount === "string" &&
-    "mint" in value &&
-    typeof value.mint === "string"
-  );
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.destination !== "string" ||
+    typeof record.amount !== "string" ||
+    typeof record.mint !== "string"
+  ) {
+    return false;
+  }
+  if (!("originUrl" in record)) return true;
+  if (typeof record.originUrl !== "string" || record.originUrl.trim() === "") {
+    return typeof record.originUrl === "string";
+  }
+  try {
+    const url = new URL(record.originUrl);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 export async function POST(request: Request) {
@@ -27,7 +37,7 @@ export async function POST(request: Request) {
 
   if (!isPaymentCheckRequest(body)) {
     return NextResponse.json(
-      { error: "destination, amount, and mint must be strings" },
+      { error: "destination, amount, mint, and originUrl (if set) must be valid strings" },
       { status: 400 },
     );
   }
@@ -41,14 +51,27 @@ export async function POST(request: Request) {
     );
   }
 
-  const findings = evaluatePayment(body, {
-    merchantAddress,
-    usdcMint,
-    maxUsdc: process.env.CLEAR_GUARD_MAX_USDC ?? "10",
-  });
+  const originUrl = body.originUrl?.trim() || undefined;
+  let assessment;
+  try {
+    assessment = await assessPayment(
+      { destination: body.destination, amount: body.amount, mint: body.mint, originUrl },
+      {
+        merchantAddress,
+        usdcMint,
+        maxUsdc: process.env.CLEAR_GUARD_MAX_USDC ?? "10",
+      },
+    );
+  } catch {
+    return NextResponse.json(
+      { error: "Payment check could not be completed" },
+      { status: 500 },
+    );
+  }
+
   const result: PaymentCheckResponse = {
-    decision: findings.length === 0 ? "allow" : "block",
-    findings,
+    decision: assessment.decision,
+    findings: assessment.findings,
     policy: {
       maxAmount: process.env.CLEAR_GUARD_MAX_USDC ?? "10",
       merchantAddress,

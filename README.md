@@ -13,7 +13,11 @@ unit-tested, but it is not deployed or connected to the Pollar checkout.
 
 - Pollar React integration: Google sign-in and Solana `sendPayment`.
 - A server-side payment preflight that blocks an unapproved recipient, token
-  mint, malformed amount, or amount above the configured USDC limit.
+  mint, or malformed amount, and flags amounts above the configured USDC limit.
+- Best-effort site verification with Firecrawl: the optional site URL supplied
+  at checkout is scraped server-side for GitHub links, checked against a small
+  known-good map, and screened for lookalike domains. Unknown or unreachable
+  sites produce a warning finding, never a block on their own.
 - Server-side confirmation of the returned signature against Solana: the payer
   must sign one exact SPL-token transfer to the configured merchant, for the
   configured mint and amount, before the checkout shows it as confirmed.
@@ -34,8 +38,8 @@ Requires Node.js 20+ and Rust.
 
 ```bash
 npm ci
-cp .env.example .env.local
-# Set the Pollar and Solana values listed below.
+cp .env.local.example .env.local
+# Set the Pollar, Firecrawl and Solana values listed below.
 npm test
 npm run typecheck
 cargo test -p clearguard
@@ -62,6 +66,7 @@ NEXT_PUBLIC_SOLANA_USDC_MINT=
 NEXT_PUBLIC_SOLANA_CLUSTER=devnet
 CLEAR_GUARD_MAX_USDC=10
 SOLANA_RPC_URL=https://api.devnet.solana.com
+FIRECRAWL_API_KEY=
 ```
 
 Use the merchant address and USDC mint for the same network enabled in Pollar.
@@ -71,6 +76,12 @@ match the transaction network so explorer links are accurate.
 `SOLANA_RPC_URL` is used by the server to check transaction status and payment
 details; use an RPC endpoint for the same cluster.
 
+`FIRECRAWL_API_KEY` is also server-only: it is read in `app/lib/verifySite.ts`
+and never sent to the browser. Site scrapes use an 8-second timeout and a
+five-minute in-process cache. If Firecrawl is slow or unavailable, the preflight
+reports `SITE_UNVERIFIED` (medium) rather than failing or blocking the payment.
+Add trusted merchant domains to `KNOWN_GOOD` in that file.
+
 Do not put Pollar secret/API keys in `NEXT_PUBLIC_*` variables. The checkout
 uses only the publishable key in the browser. Do not commit `.env.local`.
 
@@ -78,8 +89,10 @@ uses only the publishable key in the browser. Do not commit `.env.local`.
 
 1. Start the app and open `/`.
 2. Connect with Google through Pollar.
-3. Enter a payment amount and choose **Review payment**. The preflight compares
-   the configured merchant address, USDC mint, and amount cap.
+3. Enter a payment amount and, optionally, the URL of the site requesting it.
+   Choose **Review payment**. The preflight compares the configured merchant
+   address, USDC mint, amount cap, and (when supplied) the site's Firecrawl
+   findings.
 4. If allowed, choose **Confirm** to start a Pollar payment. Review and approve
    it in Pollar. The app checks the returned signature against confirmed Solana
    transaction data before showing a verified receipt. If confirmation is
@@ -106,10 +119,11 @@ uses only the publishable key in the browser. Do not commit `.env.local`.
   Token-2022. Its caps are integer token base units (for USDC, six decimals).
   Policy cap and allowlist changes are timelocked; the owner can replace the
   operator immediately for recovery.
-- General transaction decoding, website verification, agent execution,
-  Supabase persistence, and spoken warnings remain incomplete. Payment
-  verification currently supports one top-level SPL-token transfer; other
-  transaction shapes are rejected rather than shown as paid.
+- General transaction decoding, agent execution, Supabase persistence, and
+  spoken warnings remain incomplete. Site verification is best-effort: its
+  findings inform the decision but do not replace checking the URL yourself.
+  Payment verification currently supports one top-level SPL-token transfer;
+  other transaction shapes are rejected rather than shown as paid.
 - Pollar's sponsored-fee behavior depends on your Pollar dashboard and funded
   fee wallet. This repository cannot enable sponsorship by itself.
 

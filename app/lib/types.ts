@@ -25,10 +25,11 @@ export interface PaymentCheckRequest {
   destination: string;
   amount: string;
   mint: string;
+  originUrl?: string;
 }
 
 export interface PaymentCheckResponse {
-  decision: "allow" | "block";
+  decision: Decision;
   findings: Finding[];
   policy: {
     maxAmount: string;

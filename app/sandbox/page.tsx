@@ -97,7 +97,11 @@ export default function Sandbox() {
             <span className="result-icon">{report.decision === "allow" ? "✓" : "!"}</span>
             <div>
               <strong>
-                {report.decision === "allow" ? "Payment passes policy checks" : "Payment blocked"}
+                {report.decision === "allow"
+                  ? "Payment passes policy checks"
+                  : report.decision === "warn"
+                    ? "Review this payment before paying"
+                    : "Payment blocked"}
               </strong>
               {report.findings.length === 0 ? (
                 <p>Recipient and token are approved; amount is within {report.policy.maxAmount} USDC.</p>

@@ -93,12 +93,22 @@ code { color: var(--green); font: 11px var(--mono); }
 .network-tag { margin-left: auto; color: #92a19a; font-size: 8px; }
 .checkout-hint { color: #89978e; font-size: 11px; line-height: 1.55; }
 .button-wide { width: 100%; margin-top: 8px; }
+.site-label { margin-top: 14px; }
+.site-label span { color: var(--dim); }
+.site-field { width: 100%; height: 40px; padding: 0 12px; border: 1px solid #35433b; border-radius: 7px; outline: 0; color: var(--text); background: #0d1311; font: 11px var(--mono); }
+.site-field::placeholder { color: #6b7a70; }
+.site-field:focus { border-color: #526849; }
 .preflight-result { display: flex; gap: 10px; padding: 12px; border: 1px solid #35443a; border-radius: 7px; background: #101713; margin: 14px 0; }
+.preflight-result.warn { border-color: rgba(242, 191, 87, .42); background: rgba(242, 191, 87, .09); }
 .preflight-result.block { border-color: rgba(255, 136, 125, .42); background: rgba(87, 30, 30, .17); }
 .result-icon { flex: 0 0 20px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: rgba(182, 243, 107, .13); color: var(--green); font-size: 12px; }
+.preflight-result.warn .result-icon { background: rgba(242, 191, 87, .14); color: #f2bf57; }
 .block .result-icon { background: rgba(255, 136, 125, .12); color: var(--red); }
 .preflight-result strong { display: block; margin: 2px 0 4px; font-size: 11px; }
 .preflight-result p { margin: 4px 0 0; color: #9ead9f; font-size: 10px; line-height: 1.45; }
+.finding-code { display: inline-block; margin-right: 6px; padding: 1px 4px; border-radius: 3px; color: #f2bf57; background: rgba(242, 191, 87, .1); font: 9px var(--mono); }
+.finding-code.high, .finding-code.critical { color: var(--red); background: rgba(255, 136, 125, .1); }
+.finding-code.low { color: var(--green); background: rgba(182, 243, 107, .1); }
 .button-confirm { background: #243624; border: 1px solid #526849; color: #d8f6c2; }
 .button-confirm:hover:not(:disabled) { background: #30462e; }
 .error-message, .success-message { margin: 11px 0 0; color: var(--red); font-size: 11px; line-height: 1.5; }

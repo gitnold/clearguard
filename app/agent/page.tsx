@@ -80,7 +80,9 @@ export default function AgentPage() {
               <strong>
                 {report.decision === "block"
                   ? "Request blocked before Pollar checkout"
-                  : "Request passed application preflight"}
+                  : report.decision === "warn"
+                    ? "Request needs review before Pollar checkout"
+                    : "Request passed application preflight"}
               </strong>
               {report.findings.map((finding) => (
                 <p key={finding.code}>{finding.message}</p>

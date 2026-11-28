@@ -3,6 +3,7 @@
 import { PollarProvider, usePollar } from "@pollar/react";
 import { useState } from "react";
 import type {
+  PaymentCheckRequest,
   PaymentCheckResponse,
   PaymentConfirmationResponse,
 } from "@/app/lib/types";
@@ -40,11 +41,13 @@ function Checkout() {
   const { isAuthenticated, wallets, login, logout, sendPayment } =
     usePollar();
   const [amount, setAmount] = useState("2.50");
+  const [siteUrl, setSiteUrl] = useState("");
   const [preflight, setPreflight] = useState<PaymentCheckResponse | null>(null);
   const [checkedPayment, setCheckedPayment] = useState<{
     destination: string;
     amount: string;
     mint: string;
+    originUrl?: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -56,8 +59,14 @@ function Checkout() {
   async function checkPayment(
     destination = merchantAddress,
     paymentAmount = amount,
+    site = siteUrl.trim(),
   ) {
-    const payment = { destination, amount: paymentAmount, mint: usdcMint };
+    const payment: PaymentCheckRequest = {
+      destination,
+      amount: paymentAmount,
+      mint: usdcMint,
+      ...(site ? { originUrl: site } : {}),
+    };
     setBusy(true);
     setMessage("");
     setSignature("");
@@ -156,7 +165,8 @@ function Checkout() {
       !checkedPayment ||
       checkedPayment.destination !== merchantAddress ||
       checkedPayment.amount !== amount ||
-      checkedPayment.mint !== usdcMint
+      checkedPayment.mint !== usdcMint ||
+      (checkedPayment.originUrl ?? "") !== siteUrl.trim()
     ) {
       setPreflight(null);
       setCheckedPayment(null);
@@ -235,6 +245,26 @@ function Checkout() {
             <span className="currency-tag">USDC</span>
           </div>
 
+          <label className="field-label site-label" htmlFor="site-url">
+            Site requesting payment <span>(optional)</span>
+          </label>
+          <input
+            id="site-url"
+            className="site-field"
+            type="url"
+            inputMode="url"
+            placeholder="https://example.com"
+            value={siteUrl}
+            disabled={busy}
+            onChange={(event) => {
+              setSiteUrl(event.target.value);
+              setPreflight(null);
+              setCheckedPayment(null);
+              setSignature("");
+              setConfirmation(null);
+            }}
+          />
+
           <div className="merchant-row">
             <span className="merchant-mark">CG</span>
             <span>
@@ -255,13 +285,26 @@ function Checkout() {
                 <strong>
                   {preflight.decision === "allow"
                     ? "Payment passes policy checks"
-                    : "Payment blocked by policy"}
+                    : preflight.decision === "warn"
+                      ? "Review this payment before paying"
+                      : "Payment blocked by policy"}
                 </strong>
                 {preflight.findings.map((finding) => (
-                  <p key={finding.code}>{finding.message}</p>
+                  <p key={finding.code}>
+                    <span className={`finding-code ${finding.severity}`}>
+                      {finding.code}
+                    </span>
+                    {finding.message}
+                  </p>
                 ))}
                 {preflight.decision === "allow" && (
-                  <p>Recipient verified · within {preflight.policy.maxAmount} USDC limit</p>
+                  <p>
+                    Recipient verified · within {preflight.policy.maxAmount} USDC limit
+                    {siteUrl.trim() &&
+                    !preflight.findings.some((finding) => finding.code.startsWith("SITE_"))
+                      ? " · site verified"
+                      : ""}
+                  </p>
                 )}
               </div>
             </div>
@@ -285,7 +328,8 @@ function Checkout() {
             preflight?.decision === "allow" &&
             checkedPayment?.destination === merchantAddress &&
             checkedPayment.amount === amount &&
-            checkedPayment.mint === usdcMint && (
+            checkedPayment.mint === usdcMint &&
+            (checkedPayment.originUrl ?? "") === siteUrl.trim() && (
             <button className="button button-confirm button-wide" disabled={busy} onClick={() => void pay()}>
               {busy ? "Waiting for Pollar…" : `Confirm $${amount} USDC payment`}
             </button>
