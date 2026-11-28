@@ -1,0 +1,39 @@
+{
+  "name": "clearguard",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:anchor": "mocha -t 600000 tests/**/*.ts",
+    "agent:demo": "tsx scripts/agent-demo.ts"
+  },
+  "dependencies": {
+    "@coral-xyz/anchor": "latest",
+    "@mendable/firecrawl-js": "latest",
+    "@pollar/core": "latest",
+    "@pollar/react": "latest",
+    "@solana/spl-token": "latest",
+    "@solana/web3.js": "latest",
+    "@supabase/supabase-js": "latest",
+    "next": "latest",
+    "react": "latest",
+    "react-dom": "latest"
+  },
+  "devDependencies": {
+    "@types/chai": "latest",
+    "@types/mocha": "latest",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "chai": "latest",
+    "mocha": "latest",
+    "tsx": "latest",
+    "typescript": "latest",
+    "vitest": "latest"
+  }
+}

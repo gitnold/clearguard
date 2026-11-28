@@ -1,0 +1,15 @@
+# Decisions
+
+The plan says: read the SDK docs first; if a doc contradicts the plan, the doc
+wins and the change is recorded here.
+
+| Date | Topic | Decision | Reason / doc link |
+| --- | --- | --- | --- |
+| scaffold | SDK versions | `latest` in `package.json`; pin after first successful build | Avoid guessing versions before docs are checked |
+| scaffold | Pollar packages | `@pollar/core`, `@pollar/react` from the plan | Verify against `https://docs.pollar.xyz/llms-full.txt` during Phase 1 Spike A |
+| scaffold | Token accounts in Anchor stubs | `UncheckedAccount` with `/// CHECK:` | Keep the scaffold buildable; replace with SPL `TokenAccount` in Phase 2 |
+| scaffold | `set_operator` timelock | Undecided | Plan allows instant with a documented tradeoff; decide in Phase 2 |
+| toolchain | Anchor install method | AVM, version 1.2.2 by default | Docs suggest 1.1.2, but AVM 1.2.x resolves the project toolchain; using 1.2.2 with matching crates avoids legacy Solana downloads and hidden prompts |
+| toolchain | Toolchain pinning | `[toolchain]` in `Anchor.toml`: anchor 1.2.2, solana 4.1.2, npm | Prevents AVM from resolving versions via old Cargo deps and prompting during `anchor --version` |
+| toolchain | Solana CLI install | `https://release.anza.xyz/v4.1.2/install` (overridable via `SOLANA_CHANNEL`) | Aligns with Anchor 1.2.2's recommended Solana version; no official uninstall command exists, so cleanup removes its documented install directory |
+| toolchain | Uninstall scope | Manifest-driven; Rust/Node/keys are opt-in flags | Avoid deleting pre-existing Rust, nvm or devnet keypairs used elsewhere |

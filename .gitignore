@@ -1,0 +1,20 @@
+node_modules/
+.next/
+out/
+target/
+dist/
+*.tsbuildinfo
+next-env.d.ts.bak
+
+# Secrets: only .env.example is committed.
+.env
+.env.local
+.env.*.local
+
+# Solana / Anchor
+**/*.keypair.json
+test-ledger/
+
+# Logs and OS noise
+*.log
+.DS_Store

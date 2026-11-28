@@ -1,0 +1,18 @@
+[features]
+seeds = false
+skip-lint = false
+
+[programs.devnet]
+clearguard = "REPLACE_WITH_DEVNET_PROGRAM_ID"
+
+# Pin the toolchain so AVM does not probe Cargo.toml and prompt mid-install.
+[toolchain]
+anchor_version = "1.2.2"
+solana_version = "4.1.2"
+package_manager = "npm"
+[provider]
+cluster = "Devnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "npm run test:anchor"

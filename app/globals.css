@@ -1,0 +1,38 @@
+:root {
+  color-scheme: dark;
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #0b1020;
+  color: #e8edf7;
+}
+
+main { max-width: 960px; margin: 0 auto; padding: 2rem; }
+
+h1 { font-size: 1.75rem; }
+
+.card {
+  border: 1px solid #26324d;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  margin: 1rem 0;
+  background: #121a30;
+}
+
+button {
+  background: #3b6cf0;
+  border: 0;
+  border-radius: 8px;
+  color: white;
+  cursor: pointer;
+  font: inherit;
+  padding: 0.6rem 1rem;
+}
+
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+pre { white-space: pre-wrap; word-break: break-word; }

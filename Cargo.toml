@@ -1,0 +1,10 @@
+[workspace]
+members = ["programs/*"]
+resolver = "2"
+
+# Keep these aligned with [toolchain] anchor_version in Anchor.toml.
+[workspace.dependencies]
+anchor-lang = "1.2.2"
+anchor-spl = "1.2.2"
+spl-token = "4.0.0"
+spl-associated-token-account = "2.0.0"
