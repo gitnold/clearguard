@@ -4,7 +4,7 @@ use anchor_spl::{
     token::{self, Mint, Token, TokenAccount, Transfer},
 };
 
-declare_id!("C5xTfdXyCQsHFpbeBqy3d4JnrcqvV5ZRiDHEAomUxSek");
+declare_id!("9p76d8FbQMSfsRid1NUokJEbTAwWfon55SbsA8QZhGGK");
 
 pub const MAX_ALLOWLIST: usize = 8;
 pub const DAY_SECONDS: i64 = 86_400;

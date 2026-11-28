@@ -1,21 +1,23 @@
-[features]
-seeds = false
-skip-lint = false
-
-[programs.localnet]
-clearguard = "C5xTfdXyCQsHFpbeBqy3d4JnrcqvV5ZRiDHEAomUxSek"
-
-[programs.devnet]
-clearguard = "C5xTfdXyCQsHFpbeBqy3d4JnrcqvV5ZRiDHEAomUxSek"
-
-# Pin the toolchain so AVM does not probe Cargo.toml and prompt mid-install.
 [toolchain]
 anchor_version = "1.2.2"
 solana_version = "4.1.2"
 package_manager = "npm"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.devnet]
+clearguard = "9p76d8FbQMSfsRid1NUokJEbTAwWfon55SbsA8QZhGGK"
+
+[programs.localnet]
+clearguard = "9p76d8FbQMSfsRid1NUokJEbTAwWfon55SbsA8QZhGGK"
+
 [provider]
-cluster = "Devnet"
+cluster = "devnet"
 wallet = "~/.config/solana/id.json"
 
 [scripts]
 test = "npm run test:anchor"
+
+[hooks]

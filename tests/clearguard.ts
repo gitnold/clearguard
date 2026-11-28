@@ -1,4 +1,8 @@
-import * as anchor from "@coral-xyz/anchor";
+import anchorModule from "@coral-xyz/anchor";
+
+// Mocha loads this file as native ESM; the CJS Anchor package exposes its
+// exports on the default object, not as named ESM exports.
+const anchor = anchorModule as typeof import("@coral-xyz/anchor");
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
@@ -29,7 +33,7 @@ describe("clearguard policy vault", function () {
       assert.fail(`Expected ${expectedCode}, but the instruction succeeded`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      assert.include(message, expectedCode);
+      assert.include(message, expectedCode, message);
     }
   }
 
@@ -269,7 +273,7 @@ describe("clearguard policy vault", function () {
         .accounts({ owner: attacker.publicKey, vault: state.vault })
         .signers([attacker])
         .rpc(),
-      "has_one",
+      "ConstraintSeeds",
     );
   });
 
@@ -339,5 +343,92 @@ describe("clearguard policy vault", function () {
     assert.equal(vault.perTxCap.toString(), nextPerTxCap.toString());
     assert.equal(vault.dailyCap.toString(), nextDailyCap.toString());
     assert.equal(vault.allowlist[0].toBase58(), state.unlistedRecipient.publicKey.toBase58());
+  });
+
+  it("lets the owner rotate the operator immediately", async () => {
+    const state = await createVault();
+    await deposit(state);
+    const nextOperator = anchor.web3.Keypair.generate();
+
+    await program.methods
+      .setOperator(nextOperator.publicKey)
+      .accounts({ owner: state.owner.publicKey, vault: state.vault })
+      .signers([state.owner])
+      .rpc();
+
+    const vault = await program.account.policyVault.fetch(state.vault);
+    assert.equal(vault.operator.toBase58(), nextOperator.publicKey.toBase58());
+    await expectProgramError(executeTransfer(state), "Unauthorized");
+    await executeTransfer(state, state.recipientTokenAccount, 1_000_000n, nextOperator);
+  });
+
+  it("lets the owner cancel a pending policy change", async () => {
+    const state = await createVault(3_600);
+    const nextAllowlist = Array.from(
+      { length: 8 },
+      (_, index) =>
+        index === 0 ? state.unlistedRecipient.publicKey : anchor.web3.PublicKey.default,
+    );
+    await program.methods
+      .proposePolicyChange(
+        [new anchor.BN("1000000"), new anchor.BN("2000000")],
+        nextAllowlist,
+      )
+      .accounts({ owner: state.owner.publicKey, vault: state.vault })
+      .signers([state.owner])
+      .rpc();
+    assert.isTrue(
+      (await program.account.policyVault.fetch(state.vault)).pending.active,
+    );
+
+    await program.methods
+      .cancelPolicyChange()
+      .accounts({ owner: state.owner.publicKey, vault: state.vault })
+      .signers([state.owner])
+      .rpc();
+
+    const vault = await program.account.policyVault.fetch(state.vault);
+    assert.isFalse(vault.pending.active);
+    assert.equal(vault.perTxCap.toString(), PER_TX_CAP.toString());
+    await expectProgramError(
+      program.methods
+        .applyPolicyChange()
+        .accounts({ owner: state.owner.publicKey, vault: state.vault })
+        .signers([state.owner])
+        .rpc(),
+      "NoPendingChange",
+    );
+  });
+
+  it("rejects zero-amount transfers", async () => {
+    const state = await createVault();
+    await deposit(state);
+    await expectProgramError(executeTransfer(state, state.recipientTokenAccount, 0n), "ZeroAmount");
+  });
+
+  it("lets the owner withdraw even while transfers are frozen", async () => {
+    const state = await createVault();
+    await deposit(state, 2_500_000n);
+    await program.methods
+      .freeze()
+      .accounts({ owner: state.owner.publicKey, vault: state.vault })
+      .signers([state.owner])
+      .rpc();
+    await expectProgramError(executeTransfer(state), "Frozen");
+
+    await program.methods
+      .withdrawToOwner(new anchor.BN("1000000"))
+      .accounts({
+        owner: state.owner.publicKey,
+        vault: state.vault,
+        mint: state.mint,
+        vaultTokenAccount: state.vaultTokenAccount,
+        ownerTokenAccount: state.ownerTokenAccount,
+        tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .signers([state.owner])
+      .rpc();
+    const vaultTokens = await getAccount(provider.connection, state.vaultTokenAccount);
+    assert.equal(vaultTokens.amount, 1_500_000n);
   });
 });

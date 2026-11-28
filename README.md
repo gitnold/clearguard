@@ -6,8 +6,10 @@ payment. Pollar provides Google sign-in, a Solana wallet, payment submission,
 and optional sponsored transfer fees.
 
 The working Pollar checkout is an application-level policy flow, not an
-on-chain vault. The Anchor Policy Vault source is implemented and locally
-unit-tested, but it is not deployed or connected to the Pollar checkout.
+on-chain vault. The Anchor Policy Vault source is implemented and verified by
+unit and local-validator integration tests. Its devnet program ID is
+`9p76d8FbQMSfsRid1NUokJEbTAwWfon55SbsA8QZhGGK`; the vault is not yet connected
+to the Pollar checkout.
 
 ## What works in this repo
 
@@ -27,10 +29,11 @@ unit-tested, but it is not deployed or connected to the Pollar checkout.
   autonomous agent and does not submit transactions.
 - A polished checkout flow that requires a separate user action to approve a
   payment through Pollar.
-- A separate Anchor vault prototype with owner deposits/withdrawals,
-  operator-only allowlisted transfers, per-transfer and rolling daily caps,
-  owner freeze controls, and timelocked cap/allowlist updates. It is not yet
-  deployed or part of the checkout flow.
+- A separate Anchor vault with owner deposits/withdrawals, operator-only
+  allowlisted transfers, per-transfer and rolling daily caps, owner freeze
+  controls, timelocked cap/allowlist updates, operator rotation, and pending
+  change cancellation. It is prepared for devnet but is not part of the
+  checkout flow.
 
 ## Run locally
 
@@ -85,6 +88,48 @@ Add trusted merchant domains to `KNOWN_GOOD` in that file.
 Do not put Pollar secret/API keys in `NEXT_PUBLIC_*` variables. The checkout
 uses only the publishable key in the browser. Do not commit `.env.local`.
 
+### Policy Vault: test and deploy to devnet
+
+Requires the Rust toolchain, Anchor 1.2.2, and Solana CLI 4.1.2 (versions are
+pinned in `Anchor.toml`).
+
+```bash
+cargo test -p clearguard                 # 4 unit tests
+npm run typecheck
+anchor build                             # also generates target/idl/clearguard.json
+anchor test --skip-build --provider.cluster localnet --validator legacy   # 14 integration tests
+bash scripts/deploy-devnet.sh
+```
+
+Always pass `--provider.cluster localnet --validator legacy` to `anchor test`:
+the default cluster is devnet, and Anchor 1.2's default Surfpool validator is
+not installed here. The script checks the deployer balance, syncs both cluster
+IDs in `Anchor.toml`, rebuilds, deploys with the IDL, and runs
+`solana program show`.
+
+Deployment details:
+
+- Program ID: `9p76d8FbQMSfsRid1NUokJEbTAwWfon55SbsA8QZhGGK` (matching
+  `declare_id!` and both `[programs.*]` entries).
+- The deployer wallet defaults to `~/.config/solana/id.json` (override with
+  `ANCHOR_WALLET`). It needs roughly 2 SOL; check with
+  `solana balance --url devnet`. The public RPC `solana airdrop` endpoint is
+  closed, so fund the wallet with a web faucet such as
+  <https://faucet.solana.com>. Devnet only; never use mainnet funds.
+- The program keypair is `target/deploy/clearguard-keypair.json`, which is
+  gitignored. Back it up privately: it fixes the program address, and the
+  deployer wallet is the upgrade authority. A fresh clone needs its own
+  keypair; run `anchor build`, then `anchor keys sync --provider.cluster devnet`
+  and `anchor keys sync --provider.cluster localnet`, commit the updated IDs,
+  and rebuild before deploying.
+- An interrupted deploy can leave `target/deploy/clearguard-upgrade-buffer.json`
+  and a partial on-chain buffer. `anchor deploy` resumes it once the deployer is
+  funded. To abandon it instead, use
+  `solana program close <BUFFER_ADDRESS> --url devnet --keypair "$WALLET"`;
+  reclaiming also needs SOL.
+- Do not commit keypairs or private keys, and do not put key material in
+  `.env.local` values.
+
 ## Demo flow
 
 1. Start the app and open `/`.
@@ -107,12 +152,11 @@ uses only the publishable key in the browser. Do not commit `.env.local`.
 - The payment preflight is server-side application logic. It is not a Solana
   program guard; a client that bypasses this web app can submit other
   transactions.
-- The Anchor program has no configured or committed Devnet program ID or
-  deployment. Create and safeguard a dedicated program keypair, then set the
-  matching ID in `declare_id!` and `Anchor.toml` before building for deployment.
-  Do not reuse the app owner's wallet as the program upgrade authority. The
-  current Pollar checkout sends directly to the merchant and does not use this
-  vault. The vault is a separate custodial flow: users deposit tokens into a
+- The Anchor program has a committed devnet program ID and local-validator
+  coverage, but deployment still requires a funded deployer wallet. Do not
+  reuse the app owner's wallet as the program upgrade authority. The current
+  Pollar checkout sends directly to the merchant and does not use this vault.
+  The vault is a separate custodial flow: users deposit tokens into a
   PDA-controlled account, and the configured operator releases only
   policy-approved transfers. The vault owner can withdraw their own tokens.
 - The vault source currently targets classic SPL Token accounts, not
@@ -127,9 +171,9 @@ uses only the publishable key in the browser. Do not commit `.env.local`.
 - Pollar's sponsored-fee behavior depends on your Pollar dashboard and funded
   fee wallet. This repository cannot enable sponsorship by itself.
 
-Before claiming on-chain enforcement, the vault still needs validator-level
-integration tests, a reviewed Devnet deployment, and an explicitly separate
-checkout path that routes transfers through the vault. A vault deposit puts
+Before claiming on-chain enforcement, the vault still needs a funded, reviewed
+Devnet deployment and an explicitly separate checkout path that routes
+transfers through the vault. A vault deposit puts
 tokens under the program's PDA authority until the owner withdraws them or the
 authorized operator releases them. Never use mainnet funds with this prototype.
 
