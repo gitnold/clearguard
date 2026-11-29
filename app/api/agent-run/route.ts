@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { describeAgentFailure } from "@/app/lib/agentErrors";
 import { runAgent } from "@/app/lib/agentService";
 import type { AgentRunRequest } from "@/app/lib/types";
 
@@ -31,11 +32,9 @@ export async function POST(request: Request) {
     const result = await runAgent(body);
     return NextResponse.json(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Agent run failed";
-    const missingKey = message.includes("not configured");
-    return NextResponse.json(
-      { error: missingKey ? message : "Agent run could not be completed" },
-      { status: missingKey ? 503 : 500 },
-    );
+    // Details go to the function logs; the browser only gets safe guidance.
+    console.error("Agent run failed:", error);
+    const failure = describeAgentFailure(error);
+    return NextResponse.json({ error: failure.message }, { status: failure.status });
   }
 }
