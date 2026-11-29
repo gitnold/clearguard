@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { assessPayment } from "@/app/lib/paymentPreflight";
+import { recordCheck } from "@/app/lib/supabase";
 import type {
   PaymentCheckRequest,
   PaymentCheckResponse,
@@ -69,9 +70,23 @@ export async function POST(request: Request) {
     );
   }
 
+  const checkId = await recordCheck({
+    vaultOwner: merchantAddress,
+    originUrl,
+    risk: assessment.risk,
+    decision: assessment.decision,
+    findings: assessment.findings,
+    txBase64: Buffer.from(
+      JSON.stringify({ kind: "payment-preflight", ...body, originUrl }),
+    ).toString("base64"),
+  });
+
   const result: PaymentCheckResponse = {
     decision: assessment.decision,
     findings: assessment.findings,
+    risk: assessment.risk,
+    spokenSummary: assessment.spokenSummary,
+    checkId,
     policy: {
       maxAmount: process.env.CLEAR_GUARD_MAX_USDC ?? "10",
       merchantAddress,

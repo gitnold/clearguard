@@ -1,11 +1,18 @@
 import { evaluatePayment, type PaymentPolicy } from "./paymentPolicy";
-import { decide } from "./risk";
-import type { Decision, Finding, PaymentCheckRequest } from "./types";
+import { decide, highestRisk, summarize } from "./risk";
+import type {
+  Decision,
+  Finding,
+  PaymentCheckRequest,
+  RiskLevel,
+} from "./types";
 import { verifySite } from "./verifySite";
 
 export interface PaymentPreflightResult {
   findings: Finding[];
   decision: Decision;
+  risk: RiskLevel;
+  spokenSummary: string;
 }
 
 /**
@@ -25,5 +32,10 @@ export async function assessPayment(
     : await siteVerifier(request.originUrl);
 
   const findings = [...paymentFindings, ...siteFindings];
-  return { findings, decision: decide(findings) };
+  return {
+    findings,
+    decision: decide(findings),
+    risk: highestRisk(findings),
+    spokenSummary: summarize(findings),
+  };
 }

@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:anchor": "mocha -t 600000 tests/**/*.ts",
+    "test:anchor": "mocha -t 600000 \"tests/*.ts\"",
     "agent:demo": "tsx scripts/agent-demo.ts"
   },
   "dependencies": {
@@ -22,7 +22,8 @@
     "@supabase/supabase-js": "latest",
     "next": "latest",
     "react": "latest",
-    "react-dom": "latest"
+    "react-dom": "latest",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@types/chai": "latest",

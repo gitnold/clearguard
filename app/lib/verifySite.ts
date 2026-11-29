@@ -1,10 +1,24 @@
+import "server-only";
+
 import Firecrawl from "@mendable/firecrawl-js";
+import { SITE_EDIT_DISTANCE_LIMIT } from "./constants";
+import { loadCachedLinks, saveCachedLinks } from "./supabase";
 import type { Finding } from "./types";
 
-/** Small known-good map from the plan; extend during Phase 3. */
+/** Known merchants and the GitHub org their sites should link to. */
 export const KNOWN_GOOD: Record<string, string> = {
   "jup.ag": "github.com/jup-ag",
+  "solana.com": "github.com/solana-labs",
+  "supabase.com": "github.com/supabase",
+  "firecrawl.dev": "github.com/mendableai",
 };
+
+/**
+ * Some known sites do not link to GitHub from their homepage (notably jup.ag).
+ * A successful scrape is enough to verify them; this avoids a false medium
+ * finding for a host that is already in the explicit known-good map.
+ */
+export const KNOWN_GOOD_WITHOUT_GITHUB_LINK = new Set(["jup.ag"]);
 
 const SCRAPE_TIMEOUT_MS = 8_000;
 const CACHE_TTL_MS = 5 * 60_000;
@@ -83,10 +97,15 @@ async function scrapeLinks(url: string): Promise<string[] | null> {
       timeout: SCRAPE_TIMEOUT_MS,
     });
     const markdownLinks = document.markdown?.match(/https?:\/\/[^\s)>\]]+/g) ?? [];
-    return [...(document.links ?? []), ...markdownLinks];
+    const links = [...(document.links ?? []), ...markdownLinks];
+    if (links.length > 0) {
+      const host = siteHost(url);
+      if (host) void saveCachedLinks(host, links);
+    }
+    return links.length > 0 ? links : null;
   } catch {
     // Never surface SDK errors (which can contain request details) to the client.
-    console.warn("Firecrawl site verification unavailable; site treated as unverified.");
+    console.warn("Firecrawl site verification unavailable; using cached results if possible.");
     return null;
   }
 }
@@ -95,10 +114,9 @@ async function scrapeLinks(url: string): Promise<string[] | null> {
  * Scrapes originUrl with Firecrawl and compares its outbound links and host
  * against KNOWN_GOOD. Emits SITE_UNVERIFIED (medium) or SITE_LOOKALIKE (high).
  *
- * Firecrawl is best-effort: outages and missing configuration produce a medium
- * finding rather than throwing, so a third-party failure cannot turn an
- * otherwise allowed decision into a block. A short-lived in-process cache
- * keeps repeated preflights cheap.
+ * Firecrawl is best-effort: outages and missing configuration fall back to a
+ * Supabase-cached scrape, then to a medium finding. A short-lived in-process
+ * cache keeps repeated preflights cheap; Supabase covers cold starts.
  */
 export async function verifySite(originUrl?: string): Promise<Finding[]> {
   if (!originUrl?.trim()) return [];
@@ -109,7 +127,7 @@ export async function verifySite(originUrl?: string): Promise<Finding[]> {
   const lookalike = Object.keys(KNOWN_GOOD).find(
     (known) => {
       const distance = editDistance(host, known);
-      return distance > 0 && distance <= 2;
+      return distance > 0 && distance <= SITE_EDIT_DISTANCE_LIMIT;
     },
   );
   if (lookalike) {
@@ -128,7 +146,8 @@ export async function verifySite(originUrl?: string): Promise<Finding[]> {
   }
 
   const normalizedUrl = new URL(originUrl.trim()).toString();
-  const links = await scrapeLinks(normalizedUrl);
+  let links = await scrapeLinks(normalizedUrl);
+  if (links === null) links = await loadCachedLinks(host);
   scrapeCache.set(host, { expiresAt: Date.now() + CACHE_TTL_MS, links });
   return links === null ? scrapeFallback(host) : assessLinks(host, links);
 }
@@ -141,6 +160,7 @@ function assessLinks(host: string, links: string[]): Finding[] {
     );
   }
   if (hasExpectedGithubLink(links, expected)) return [];
+  if (KNOWN_GOOD_WITHOUT_GITHUB_LINK.has(host)) return [];
   return unverified(
     `${host} does not link to the expected ${expected}. Verify the site independently before paying.`,
   );

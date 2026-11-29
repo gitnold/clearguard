@@ -2,10 +2,14 @@
 
 import { PollarProvider, usePollar } from "@pollar/react";
 import { useState } from "react";
+import { RiskModal } from "@/app/components/risk-modal";
 import type {
+  Decision,
+  Finding,
   PaymentCheckRequest,
   PaymentCheckResponse,
   PaymentConfirmationResponse,
+  VaultCheckoutResponse,
 } from "@/app/lib/types";
 import { toUsdcBaseUnits } from "@/app/lib/usdc";
 
@@ -54,6 +58,15 @@ function Checkout() {
   const [signature, setSignature] = useState("");
   const [confirmation, setConfirmation] =
     useState<PaymentConfirmationResponse | null>(null);
+  const [useVault, setUseVault] = useState(false);
+  const [vaultResult, setVaultResult] = useState<VaultCheckoutResponse | null>(null);
+  const [overrideAccepted, setOverrideAccepted] = useState(false);
+  const [riskModal, setRiskModal] = useState<{
+    decision: Decision;
+    findings: Finding[];
+    spokenSummary?: string;
+    action: "direct" | "vault";
+  } | null>(null);
   const solanaWallet = wallets.find((item) => item.chain === "SOLANA");
 
   async function checkPayment(
@@ -73,18 +86,29 @@ function Checkout() {
     setConfirmation(null);
     setPreflight(null);
     setCheckedPayment(null);
+    setVaultResult(null);
+    setOverrideAccepted(false);
+    setRiskModal(null);
     try {
       const response = await fetch("/api/payment-check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payment),
       });
-      const body = await response.json();
+      const body = (await response.json()) as PaymentCheckResponse & { error?: string };
       if (!response.ok) {
         throw new Error(body.error ?? "Could not check this payment");
       }
-      setPreflight(body as PaymentCheckResponse);
+      setPreflight(body);
       setCheckedPayment(payment);
+      if (body.decision !== "allow") {
+        setRiskModal({
+          decision: body.decision,
+          findings: body.findings,
+          spokenSummary: body.spokenSummary,
+          action: "direct",
+        });
+      }
     } catch (error) {
       setPreflight(null);
       setMessage(error instanceof Error ? error.message : "Payment check failed");
@@ -156,7 +180,17 @@ function Checkout() {
   }
 
   async function pay() {
-    if (!preflight || preflight.decision !== "allow") return;
+    if (!preflight) return;
+    if (preflight.decision === "block") return;
+    if (preflight.decision === "warn" && !overrideAccepted) {
+      setRiskModal({
+        decision: "warn",
+        findings: preflight.findings,
+        spokenSummary: preflight.spokenSummary,
+        action: "direct",
+      });
+      return;
+    }
     if (!solanaWallet?.address) {
       setMessage("A connected Solana wallet is required to make this payment.");
       return;
@@ -193,6 +227,44 @@ function Checkout() {
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Payment could not be sent");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function payViaVault(override = overrideAccepted) {
+    setBusy(true);
+    setMessage("");
+    setVaultResult(null);
+    try {
+      const response = await fetch("/api/vault-checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          destination: merchantAddress,
+          amount: toUsdcBaseUnits(amount),
+          ...(siteUrl.trim() ? { siteUrl: siteUrl.trim() } : {}),
+          override,
+        }),
+      });
+      const body = (await response.json()) as VaultCheckoutResponse & { error?: string };
+      setVaultResult(body);
+      if (body.decision === "warn" || body.decision === "block") {
+        setRiskModal({
+          decision: body.decision,
+          findings: body.findings,
+          spokenSummary: body.spokenSummary,
+          action: "vault",
+        });
+      }
+      if (body.status === "confirmed") {
+        setSignature(body.signature ?? "");
+        setMessage("Vault checkout confirmed on devnet.");
+      } else if (!body.findings?.length) {
+        setMessage(body.error ?? "Vault checkout could not be completed");
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Vault checkout failed");
     } finally {
       setBusy(false);
     }
@@ -240,6 +312,9 @@ function Checkout() {
                 setCheckedPayment(null);
                 setSignature("");
                 setConfirmation(null);
+                setOverrideAccepted(false);
+                setRiskModal(null);
+                setVaultResult(null);
               }}
             />
             <span className="currency-tag">USDC</span>
@@ -262,6 +337,9 @@ function Checkout() {
               setCheckedPayment(null);
               setSignature("");
               setConfirmation(null);
+              setOverrideAccepted(false);
+              setRiskModal(null);
+              setVaultResult(null);
             }}
           />
 
@@ -324,15 +402,53 @@ function Checkout() {
             {!busy && <span aria-hidden="true">→</span>}
           </button>
 
+          <label className="vault-toggle">
+            <input
+              type="checkbox"
+              checked={useVault}
+              disabled={busy}
+              onChange={(event) => setUseVault(event.target.checked)}
+            />
+            <span>
+              <strong>Use ClearGuard vault</strong>
+              <small>On-chain caps and allowlist enforced by the devnet program</small>
+            </span>
+          </label>
+
           {!signature &&
-            preflight?.decision === "allow" &&
+            (preflight?.decision === "allow" ||
+              (preflight?.decision === "warn" && overrideAccepted)) &&
             checkedPayment?.destination === merchantAddress &&
             checkedPayment.amount === amount &&
             checkedPayment.mint === usdcMint &&
             (checkedPayment.originUrl ?? "") === siteUrl.trim() && (
-            <button className="button button-confirm button-wide" disabled={busy} onClick={() => void pay()}>
-              {busy ? "Waiting for Pollar…" : `Confirm $${amount} USDC payment`}
-            </button>
+            <div className="confirm-actions">
+              <button className="button button-confirm button-wide" disabled={busy} onClick={() => void pay()}>
+                {busy ? "Waiting for Pollar…" : `Confirm $${amount} USDC payment`}
+              </button>
+              {useVault && (
+                <button
+                  className="button button-secondary button-wide"
+                  disabled={busy}
+                  onClick={() => void payViaVault()}
+                >
+                  {busy ? "Submitting to vault…" : `Pay $${amount} through vault`}
+                </button>
+              )}
+            </div>
+          )}
+
+          {vaultResult?.signature && (
+            <p className="success-message">
+              Vault signature:{" "}
+              <a
+                href={vaultResult.explorerUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {vaultResult.signature.slice(0, 12)}… ↗
+              </a>
+            </p>
           )}
 
           {signature &&
@@ -389,6 +505,21 @@ function Checkout() {
                 ? "Enable Solana wallet creation for this app in the Pollar dashboard."
                 : "Set the merchant address and the USDC mint for your Pollar-configured Solana network to enable payments."}
             </p>
+          )}
+
+          {riskModal && (
+            <RiskModal
+              decision={riskModal.decision}
+              findings={riskModal.findings}
+              spokenSummary={riskModal.spokenSummary}
+              onDismiss={() => setRiskModal(null)}
+              onOverride={() => {
+                setOverrideAccepted(true);
+                const action = riskModal.action;
+                setRiskModal(null);
+                if (action === "vault") void payViaVault(true);
+              }}
+            />
           )}
         </>
       )}

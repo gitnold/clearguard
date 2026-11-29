@@ -8,12 +8,18 @@ import {
 } from "../verifySite";
 
 const { scrape } = vi.hoisted(() => ({ scrape: vi.fn() }));
+const { loadCachedLinks, saveCachedLinks } = vi.hoisted(() => ({
+  loadCachedLinks: vi.fn(),
+  saveCachedLinks: vi.fn(),
+}));
 
 vi.mock("@mendable/firecrawl-js", () => ({
   default: class {
     scrape = scrape;
   },
 }));
+
+vi.mock("../supabase", () => ({ loadCachedLinks, saveCachedLinks }));
 
 const policy = {
   merchantAddress: "11111111111111111111111111111111",
@@ -38,6 +44,9 @@ describe("Firecrawl site verification", () => {
   beforeEach(() => {
     clearSiteVerificationCache();
     scrape.mockReset();
+    loadCachedLinks.mockReset();
+    loadCachedLinks.mockResolvedValue(null);
+    saveCachedLinks.mockReset();
     process.env.FIRECRAWL_API_KEY = "test-key";
   });
 
@@ -63,12 +72,29 @@ describe("Firecrawl site verification", () => {
   it("emits a medium finding when a known site has no matching GitHub link", async () => {
     scrape.mockResolvedValue({ links: ["https://example.com"], markdown: "" });
 
-    const findings = await verifySite("https://jup.ag");
+    const findings = await verifySite("https://supabase.com");
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({
       code: "SITE_UNVERIFIED",
       severity: "medium",
     });
+  });
+
+  it("accepts jup.ag after a successful scrape even without a GitHub link", async () => {
+    scrape.mockResolvedValue({ links: ["https://docs.jup.ag"], markdown: "" });
+
+    expect(await verifySite("https://jup.ag")).toEqual([]);
+  });
+
+  it("falls back to a Supabase-cached scrape when Firecrawl fails", async () => {
+    const secret = "fc-secret-that-must-not-leak";
+    scrape.mockRejectedValue(new Error(secret));
+    loadCachedLinks.mockResolvedValue(["https://github.com/jup-ag/jup.ag"]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(await verifySite("https://jup.ag")).toEqual([]);
+    expect(loadCachedLinks).toHaveBeenCalledWith("jup.ag");
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(secret);
   });
 
   it("finds GitHub links in markdown when the links format misses them", async () => {

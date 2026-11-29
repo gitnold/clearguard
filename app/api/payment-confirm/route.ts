@@ -50,7 +50,10 @@ function readTokenAccountDetails(
 }
 
 function readTokenTransfer(instruction: ParsedInstruction): ParsedTokenTransfer | null {
-  if (instruction.program !== "spl-token") return null;
+  if (
+    instruction.program !== "spl-token" &&
+    instruction.program !== "spl-token-2022"
+  ) return null;
   const parsed = instruction.parsed as {
     type?: unknown;
     info?: {
@@ -219,57 +222,58 @@ export async function POST(request: Request) {
     const payerSigned = transaction.transaction.message.accountKeys.some(
       (account) => account.pubkey.equals(payerKey) && account.signer,
     );
-    const tokenTransfers = transaction.transaction.message.instructions
+    // A payment can be wrapped in a CPI (Pollar/Anchor) or accompanied by
+    // unrelated instructions. Inspect top-level and inner instructions.
+    const instructionSets = [
+      transaction.transaction.message.instructions,
+      ...(transaction.meta.innerInstructions ?? []).map((entry) => entry.instructions),
+    ];
+    const tokenTransfers = instructionSets
+      .flat()
       .filter((instruction): instruction is ParsedInstruction => "parsed" in instruction)
       .map(readTokenTransfer)
       .filter((transfer): transfer is ParsedTokenTransfer => transfer !== null);
 
-    if (!payerSigned || tokenTransfers.length !== 1) {
+    if (!payerSigned || tokenTransfers.length === 0) {
       const result: PaymentConfirmationResponse = {
         status: "failed",
         signature: body.signature,
         error: "Confirmed transaction does not match the expected payment.",
       };
-      return NextResponse.json(
-        result,
-        { status: 422 },
-      );
+      return NextResponse.json(result, { status: 422 });
     }
 
-    const transfer = tokenTransfers[0];
-    const [sourceInfo, destinationInfo] = await Promise.all([
-      connection.getParsedAccountInfo(new PublicKey(transfer.source), "confirmed"),
-      connection.getParsedAccountInfo(new PublicKey(transfer.destination), "confirmed"),
-    ]);
-    const sourceAccount = sourceInfo.value
-      ? readTokenAccountDetails(sourceInfo.value.data)
-      : null;
-    const destinationAccount = destinationInfo.value
-      ? readTokenAccountDetails(destinationInfo.value.data)
-      : null;
+    const expected = {
+      payer: payerKey.toBase58(),
+      merchant: merchantKey.toBase58(),
+      mint: mintKey.toBase58(),
+      amount: expectedAmount,
+    };
+    let matched = false;
+    for (const transfer of tokenTransfers.slice(0, 20)) {
+      const [sourceInfo, destinationInfo] = await Promise.all([
+        connection.getParsedAccountInfo(new PublicKey(transfer.source), "confirmed"),
+        connection.getParsedAccountInfo(new PublicKey(transfer.destination), "confirmed"),
+      ]);
+      const sourceAccount = sourceInfo.value
+        ? readTokenAccountDetails(sourceInfo.value.data)
+        : null;
+      const destinationAccount = destinationInfo.value
+        ? readTokenAccountDetails(destinationInfo.value.data)
+        : null;
+      if (matchesPaymentTransfer(transfer, sourceAccount, destinationAccount, expected)) {
+        matched = true;
+        break;
+      }
+    }
 
-    if (
-      !matchesPaymentTransfer(
-        transfer,
-        sourceAccount,
-        destinationAccount,
-        {
-          payer: payerKey.toBase58(),
-          merchant: merchantKey.toBase58(),
-          mint: mintKey.toBase58(),
-          amount: expectedAmount,
-        },
-      )
-    ) {
+    if (!matched) {
       const result: PaymentConfirmationResponse = {
         status: "failed",
         signature: body.signature,
         error: "Confirmed transaction does not match the expected USDC payment.",
       };
-      return NextResponse.json(
-        result,
-        { status: 422 },
-      );
+      return NextResponse.json(result, { status: 422 });
     }
 
     const result: PaymentConfirmationResponse = {

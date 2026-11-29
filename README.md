@@ -5,34 +5,47 @@ recipient, token mint, and payment amount before asking Pollar to send a
 payment. Pollar provides Google sign-in, a Solana wallet, payment submission,
 and optional sponsored transfer fees.
 
-The working Pollar checkout is an application-level policy flow, not an
-on-chain vault. The Anchor Policy Vault is implemented, tested, and deployed on
-devnet at `9p76d8FbQMSfsRid1NUokJEbTAwWfon55SbsA8QZhGGK`; the vault is not yet
-connected to the Pollar checkout.
+The direct Pollar checkout remains the default application-level flow. The
+Anchor Policy Vault is implemented, tested, and deployed on devnet at
+`9p76d8FbQMSfsRid1NUokJEbTAwWfon55SbsA8QZhGGK`; checkout can now opt into a
+separate vault path that enforces caps and the allowlist on-chain. Never use
+mainnet funds with this prototype.
 
 ## What works in this repo
 
 - Pollar React integration: Google sign-in and Solana `sendPayment`.
 - A server-side payment preflight that blocks an unapproved recipient, token
   mint, or malformed amount, and flags amounts above the configured USDC limit.
-- Best-effort site verification with Firecrawl: the optional site URL supplied
-  at checkout is scraped server-side for GitHub links, checked against a small
-  known-good map, and screened for lookalike domains. Unknown or unreachable
-  sites produce a warning finding, never a block on their own.
+- Transaction inspection (`POST /api/check`) using documented `web3.js` and
+  SPL decoders: durable nonces, delegation, authority changes, owner
+  reassignment, foreign account closes, unknown programs, over-cap transfers,
+  and recipients outside the allowlist. The same evaluator protects the agent
+  and the opt-in vault checkout.
+- Best-effort site verification with Firecrawl: the optional site URL is
+  scraped server-side for GitHub links, screened for lookalike domains, and
+  cached in process and Supabase. jup.ag is accepted after a successful scrape;
+  other unknown or unreachable sites produce a medium finding, never a block on
+  their own.
 - Server-side confirmation of the returned signature against Solana: the payer
-  must sign one exact SPL-token transfer to the configured merchant, for the
-  configured mint and amount, before the checkout shows it as confirmed.
-- An interactive threat demo at `/sandbox`, comparing an approved recipient
-  with an untrusted one. It does not submit transactions.
-- A prompt-injection payment-request simulation at `/agent`. It is not a live
-  autonomous agent and does not submit transactions.
-- A polished checkout flow that requires a separate user action to approve a
-  payment through Pollar.
-- A separate Anchor vault with owner deposits/withdrawals, operator-only
+  must sign, and a matching USDC transfer must appear in top-level or inner
+  instructions, before checkout shows a verified receipt.
+- Supabase persistence for checks, agent runs, vault registrations, and the
+  site-verification cache; `/api/activity` is a read-only demo view.
+- Spoken warnings: warn/block modals call `/api/speak` (ElevenLabs Flash v2.5)
+  and auto-play an MP3, with replay and an explicit warn override. Blocks
+  cannot be overridden. Amounts are spelled out in words for natural TTS.
+- An interactive threat demo at `/sandbox` that builds real, decodable
+  transactions for inspection without broadcasting them.
+- A scripted prompt-injection drill at `/agent`: two layers (preflight and
+  on-chain rejection) contain an agent that holds a server-side operator key;
+  runs are logged to Supabase. Use `npm run agent:demo` against a running app.
+- A devnet vault frontend for creation, deposits, withdrawals, caps, allowlist,
+  freeze/unfreeze, pending-change countdown, propose/apply/cancel, and operator
+  rotation. Checkout has an explicit opt-in vault toggle.
+- A deployed Anchor vault with owner deposits/withdrawals, operator-only
   allowlisted transfers, per-transfer and rolling daily caps, owner freeze
   controls, timelocked cap/allowlist updates, operator rotation, and pending
-  change cancellation. It is deployed on devnet but is not part of the
-  checkout flow.
+  change cancellation.
 
 ## Run locally
 
@@ -41,9 +54,10 @@ Requires Node.js 20+ and Rust.
 ```bash
 npm ci
 cp .env.local.example .env.local
-# Set the Pollar, Firecrawl and Solana values listed below.
+# Set the Pollar, Solana, Firecrawl, Supabase, ElevenLabs and vault values below.
 npm test
 npm run typecheck
+npm run build
 cargo test -p clearguard
 npm run dev
 ```
@@ -87,6 +101,47 @@ Add trusted merchant domains to `KNOWN_GOOD` in that file.
 Do not put Pollar secret/API keys in `NEXT_PUBLIC_*` variables. The checkout
 uses only the publishable key in the browser. Do not commit `.env.local`.
 
+### Supabase persistence
+
+Apply `supabase/schema.sql` in the Supabase SQL editor (or `supabase db push`),
+then set:
+
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+SUPABASE_SECRET_KEY=
+```
+
+The publishable key (formerly `anon`) is browser-safe; the secret key (formerly
+`service_role`) is read only by server routes. Legacy `SUPABASE_SERVICE_ROLE_KEY`
+is still accepted as a server-side fallback. Persistence is additive: if these
+variables are missing, checks and the demo keep working without saved history.
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` is no longer used by the app.
+
+### Spoken warnings
+
+Set `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`; `/api/speak` returns MP3
+from `eleven_flash_v2_5`. With no keys, the modal still shows the text and a
+"Spoken warning unavailable" state instead of breaking checkout.
+
+### Devnet vault keys and agent
+
+The vault frontend and scripted agent use server-held devnet keypairs for this
+demo custody model. Create two separate devnet keypairs with
+`solana-keygen new -o <path>` (never commit them), fund them from a devnet
+faucet, and point to the files:
+
+```dotenv
+VAULT_OWNER_KEYPAIR_PATH=/absolute/path/to/owner.json
+OPERATOR_KEYPAIR_PATH=/absolute/path/to/operator.json
+```
+
+`~` is expanded. Inline JSON is accepted for backwards compatibility but is
+not recommended. Without configured keys, `/api/vault`, `/api/vault-checkout`,
+and `/api/agent-run` return 503; the rest of the app still works. The UI shows
+the real program ID from `NEXT_PUBLIC_CLEAR_GUARD_PROGRAM_ID` or `PROGRAM_ID`
+(defaulting to the deployed devnet address).
+
 ### Policy Vault: test and deploy to devnet
 
 Requires the Rust toolchain, Anchor 1.2.2, and Solana CLI 4.1.2 (versions are
@@ -126,8 +181,8 @@ Deployment details:
   deployer is funded. To abandon it instead, use
   `solana program close <BUFFER_ADDRESS> --url devnet --keypair "$WALLET"`;
   reclaiming also needs SOL.
-- Do not commit keypairs or private keys, and do not put key material in
-  `.env.local` values.
+- Do not commit keypairs or private keys. Prefer private keypair file paths in
+  `.env.local` over inline JSON; neither belongs in version control.
 
 Current devnet deployment (deployed 2026-11-29):
 
@@ -158,46 +213,48 @@ Current devnet deployment (deployed 2026-11-29):
    transaction data before showing a verified receipt. If confirmation is
    delayed, choose **Check confirmation** to retry; the explorer link is
    provided for reference but is not itself treated as verification.
-5. Open `/sandbox` to compare approved and untrusted recipients, or `/agent` to
-   simulate a prompt-injected payment request. These are policy simulations,
-   not on-chain transactions.
+5. To use the vault path, set the keypair paths above, create/fund a vault in
+   the **Policy vault** section, then tick **Use ClearGuard vault** before
+   checkout. The app inspects the intended transfer, then submits an
+   operator-signed `execute_transfer`; the deployed program enforces caps,
+   allowlist, and freeze state. This is opt-in and does not alter the direct
+   Pollar payment.
+6. Open `/sandbox` to compare a valid transaction with a drainer transaction,
+   or `/agent` to run the prompt-injection drill. The first does not broadcast;
+   the agent may submit a deliberately rejected devnet transfer when you choose
+   the on-chain rejection demo.
 
 ## Current boundaries and next build steps
 
-- The payment preflight is server-side application logic. It is not a Solana
-  program guard; a client that bypasses this web app can submit other
-  transactions.
-- The Anchor program is deployed on devnet and has local-validator coverage;
-  upgrades require SOL in the deployer wallet and the private program keypair.
-  Do not reuse the app owner's wallet as the program upgrade authority. The
-  current Pollar checkout sends directly to the merchant and does not use this
-  vault.
-  The vault is a separate custodial flow: users deposit tokens into a
-  PDA-controlled account, and the configured operator releases only
-  policy-approved transfers. The vault owner can withdraw their own tokens.
-- The vault source currently targets classic SPL Token accounts, not
-  Token-2022. Its caps are integer token base units (for USDC, six decimals).
-  Policy cap and allowlist changes are timelocked; the owner can replace the
-  operator immediately for recovery.
-- General transaction decoding, agent execution, Supabase persistence, and
-  spoken warnings remain incomplete. Site verification is best-effort: its
-  findings inform the decision but do not replace checking the URL yourself.
-  Payment verification currently supports one top-level SPL-token transfer;
-  other transaction shapes are rejected rather than shown as paid.
+- The direct Pollar preflight is server-side application logic. It is not a
+  Solana program guard; a client that bypasses this web app can submit other
+  transactions. Only the opt-in vault path has on-chain enforcement.
+- The vault demo uses server-held owner/operator keypairs. A real product needs
+  user-held wallets and a signing handshake; never use this custody model or
+  these env values with real funds. The program upgrade authority must stay
+  separate from the app owner keypair.
+- The Anchor program targets classic SPL Token accounts, not Token-2022. Caps
+  are integer token base units (for USDC, six decimals). Cap and allowlist
+  changes are timelocked; operator rotation is immediate for recovery.
+- Site verification is best-effort: Firecrawl outages fall back to cached links
+  or a medium finding. Its findings inform the decision but do not replace
+  checking the URL yourself. Payment confirmation accepts matching top-level
+  or inner SPL/spl-token-2022 transfers; other shapes are not shown as paid.
+- Speech requires ElevenLabs credentials; without them the warning text is
+  still shown. Agent runs that bypass preflight submit real devnet transactions
+  so the program can reject them; the bypass exists only for the demo.
 - Pollar's sponsored-fee behavior depends on your Pollar dashboard and funded
   fee wallet. This repository cannot enable sponsorship by itself.
 
-Before claiming on-chain enforcement for checkout, the app still needs an
-explicitly separate checkout path that routes transfers through the vault. A
-vault deposit puts
-tokens under the program's PDA authority until the owner withdraws them or the
-authorized operator releases them. Never use mainnet funds with this prototype.
+A vault deposit puts tokens under the program's PDA authority until the owner
+withdraws them or the authorized operator releases them. The operator can only
+release allowlisted transfers within the on-chain caps, and the owner can freeze
+transfers or queue a timelocked policy update. Never use mainnet funds with
+this prototype.
 
-The intended vault instruction flow is: the owner initializes the vault with a
-mint, limits, allowlist, and operator; the owner deposits tokens; the operator
-executes only an allowlisted transfer within the on-chain caps; or the owner
-withdraws tokens back to an owner-controlled token account. The owner can also
-freeze transfers and queue a timelocked policy update.
+Future work: user-held vault keys in the browser, receipt persistence beyond
+the demo dashboard, a browser-extension guard for arbitrary sites, and
+Token-2022 support in the program.
 
 ## Integration references
 

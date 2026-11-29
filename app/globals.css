@@ -166,6 +166,48 @@ code { color: var(--green); font: 11px var(--mono); }
 .agent-request p { margin: 5px 0 0; color: #849188; font-size: 10px; }
 .agent-request .button { padding: 10px 12px; font-size: 10px; }
 
+.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: rgba(4, 8, 6, .78); backdrop-filter: blur(4px); }
+.risk-modal { width: min(520px, 100%); max-height: 90vh; overflow: auto; border: 1px solid rgba(242, 191, 87, .45); border-radius: 12px; background: #121a16; padding: 24px; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
+.risk-modal.block { border-color: rgba(255, 136, 125, .55); }
+.risk-modal h3 { margin: 12px 0 8px; font: 600 22px/1.2 Manrope, sans-serif; letter-spacing: -.8px; }
+.risk-modal>p { color: #b9c5bc; font-size: 13px; line-height: 1.6; }
+.risk-modal-findings { margin: 16px 0; padding: 0; list-style: none; }
+.risk-modal-findings li { padding: 8px 0; border-top: 1px solid #26342d; color: #a9b6ac; font-size: 11px; line-height: 1.5; }
+.audio-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: #93a198; font: 10px var(--mono); }
+.audio-status audio { width: 100%; height: 34px; margin-top: 6px; }
+.risk-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.risk-modal-note { margin: 10px 0 0; color: #ffaaa1; font-size: 10px; }
+.button-secondary { background: rgba(255, 255, 255, .04); border: 1px solid #3b4a41; color: #d9e3da; }
+.button-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, .09); }
+.vault-toggle { display: flex; align-items: flex-start; gap: 9px; margin: 15px 0; padding: 11px; border: 1px solid #2c3a31; border-radius: 7px; background: rgba(255, 255, 255, .02); cursor: pointer; }
+.vault-toggle input { margin-top: 2px; accent-color: #b6f36b; }
+.vault-toggle strong { display: block; font-size: 11px; }
+.vault-toggle small { display: block; margin-top: 3px; color: #849188; font-size: 10px; line-height: 1.4; }
+.confirm-actions { display: grid; gap: 8px; }
+.vault-section { margin: 20px 0 45px; }
+.vault-manager { margin-top: 28px; border: 1px solid #29372f; border-radius: 10px; background: #111816; padding: 22px; }
+.vault-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.vault-head h3 { margin: 9px 0 0; font: 600 21px Manrope, sans-serif; letter-spacing: -.7px; }
+.vault-status { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 20px 0; }
+.vault-stat { padding: 12px; border: 1px solid #28362e; border-radius: 7px; background: rgba(255, 255, 255, .02); }
+.vault-stat small { display: block; color: #7f8d83; font: 9px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+.vault-stat strong { display: block; margin-top: 6px; overflow-wrap: anywhere; font-size: 12px; }
+.vault-stat strong.active { color: var(--green); }
+.vault-stat strong.frozen { color: var(--red); }
+.vault-wide { grid-column: span 2; }
+.vault-stat.pending { border-color: rgba(242, 191, 87, .4); }
+.vault-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.vault-actions .button { padding: 10px 13px; font-size: 10px; }
+.vault-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+.vault-fields label { display: grid; gap: 5px; color: #91a096; font-size: 10px; }
+.vault-fields input { width: 100%; padding: 9px 10px; border: 1px solid #34443a; border-radius: 6px; background: #0d1310; color: #dfe8e0; font: 11px var(--mono); }
+.freeze-button { max-width: 220px; margin-top: 18px; }
+.agent-run { margin-top: 16px; border: 1px solid #2b3a31; border-radius: 9px; background: #101713; padding: 16px; }
+.agent-run ol { margin: 10px 0; padding-left: 20px; color: #a8b5ab; font-size: 11px; line-height: 1.7; }
+.agent-run p { margin: 5px 0; color: #9ead9f; font-size: 11px; }
+.agent-run a { color: var(--green); }
+.spoken-line { color: #8ea594 !important; font-style: italic; }
+
 @media (max-width: 900px) {
   .hero { grid-template-columns: minmax(0, 1fr) 360px; gap: 32px; }
   .hero h1 { font-size: 52px; }

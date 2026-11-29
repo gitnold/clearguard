@@ -1,33 +1,43 @@
 "use client";
 
 import { useState } from "react";
-import type { PaymentCheckResponse } from "@/app/lib/types";
-
-const merchantAddress =
-  process.env.NEXT_PUBLIC_CLEAR_GUARD_MERCHANT_ADDRESS ?? "";
-const mint = process.env.NEXT_PUBLIC_SOLANA_USDC_MINT ?? "";
+import { RiskModal } from "@/app/components/risk-modal";
+import type { CheckResponse } from "@/app/lib/types";
+import type { TransactionFixture } from "@/app/lib/fixtures";
 
 export default function Sandbox() {
-  const [report, setReport] = useState<PaymentCheckResponse | null>(null);
+  const [report, setReport] = useState<CheckResponse | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
 
-  async function check(destination: string, label: string) {
+  async function run(scenario: "legit" | "drainer") {
     setBusy(true);
     setError("");
     setReport(null);
+    setModalOpen(false);
     try {
-      const response = await fetch("/api/payment-check", {
+      const fixtureResponse = await fetch("/api/sandbox/transaction", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ destination, amount: "2.50", mint }),
+        body: JSON.stringify({ scenario }),
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "Payment check failed");
-      setReport(body as PaymentCheckResponse);
-      console.info(`preflight scenario: ${label}`);
+      const fixtureBody = await fixtureResponse.json();
+      if (!fixtureResponse.ok) throw new Error(fixtureBody.error ?? "Could not build transaction");
+      const fixture = fixtureBody as TransactionFixture;
+
+      const checkResponse = await fetch("/api/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(fixture),
+      });
+      const checkBody = await checkResponse.json();
+      if (!checkResponse.ok) throw new Error(checkBody.error ?? "Transaction check failed");
+      const result = checkBody as CheckResponse;
+      setReport(result);
+      if (result.decision !== "allow") setModalOpen(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Payment check failed");
+      setError(reason instanceof Error ? reason.message : "Transaction check failed");
     } finally {
       setBusy(false);
     }
@@ -44,53 +54,36 @@ export default function Sandbox() {
       </header>
 
       <section className="sandbox-content">
-        <span className="eyebrow"><span className="eyebrow-line" /> INTERACTIVE POLICY DEMO</span>
-        <h1>Same amount.<br /><em>Different outcome.</em></h1>
+        <span className="eyebrow"><span className="eyebrow-line" /> INTERACTIVE TRANSACTION DEMO</span>
+        <h1>Same browser.<br /><em>Different outcome.</em></h1>
         <p className="hero-description">
-          The preflight compares a proposed Solana payment against the configured
-          merchant, USDC mint, and single-payment limit. These examples do not
-          submit transactions.
+          Each button builds a real, decodable Solana transaction and sends it to
+          the transaction inspector before any signing. Nothing is broadcast.
         </p>
         <div className="sandbox-card">
           <div className="scenario-row">
             <div className="scenario-number">01</div>
             <div>
-              <strong>Approved merchant</strong>
-              <p>$2.50 USDC · configured recipient</p>
+              <strong>Allowlisted transfer</strong>
+              <p>$1.50 USDC · approved merchant · within cap</p>
             </div>
-            <button
-              className="button button-primary"
-              disabled={busy || !merchantAddress || !mint}
-              onClick={() => void check(merchantAddress, "approved merchant")}
-            >
-              Check payment →
+            <button className="button button-primary" disabled={busy} onClick={() => void run("legit")}>
+              Inspect transaction →
             </button>
           </div>
           <div className="scenario-row">
             <div className="scenario-number danger">02</div>
             <div>
-              <strong>Untrusted recipient</strong>
-              <p>$2.50 USDC · attacker-controlled address</p>
+              <strong>Fake airdrop claim</strong>
+              <p>Delegation, authority change, owner reassign, cap bypass</p>
             </div>
-            <button
-              className="button button-danger"
-              disabled={busy || !mint}
-              onClick={() =>
-                void check("11111111111111111111111111111112", "untrusted recipient")
-              }
-            >
+            <button className="button button-danger" disabled={busy} onClick={() => void run("drainer")}>
               Run threat check →
             </button>
           </div>
-          {(!merchantAddress || !mint) && (
-            <p className="error-message">
-              Configure the merchant address and USDC mint in <code>.env.local</code>
-              to run both scenarios.
-            </p>
-          )}
         </div>
 
-        {busy && <p className="checkout-hint" role="status">Evaluating payment policy…</p>}
+        {busy && <p className="checkout-hint" role="status">Building and inspecting transaction…</p>}
         {error && <p className="error-message" role="alert">{error}</p>}
         {report && (
           <div className={`preflight-result sandbox-report ${report.decision}`}>
@@ -98,24 +91,37 @@ export default function Sandbox() {
             <div>
               <strong>
                 {report.decision === "allow"
-                  ? "Payment passes policy checks"
-                  : report.decision === "warn"
-                    ? "Review this payment before paying"
-                    : "Payment blocked"}
+                  ? `Transaction passes inspection (${report.risk} risk)`
+                  : `Transaction ${report.decision}ed (${report.risk} risk)`}
               </strong>
               {report.findings.length === 0 ? (
-                <p>Recipient and token are approved; amount is within {report.policy.maxAmount} USDC.</p>
+                <p>Only known programs are called; recipient and amount match the vault policy.</p>
               ) : (
-                report.findings.map((finding) => <p key={finding.code}>{finding.message}</p>)
+                report.findings.map((finding) => (
+                  <p key={`${finding.code}-${finding.message}`}>
+                    <span className={`finding-code ${finding.severity}`}>{finding.code}</span>
+                    {finding.message}
+                  </p>
+                ))
               )}
+              <p className="spoken-line">{report.spokenSummary}</p>
             </div>
           </div>
         )}
         <p className="sandbox-footnote">
-          Demo boundary: this is an application-level preflight. The Anchor
-          Policy Vault instructions are not implemented or deployed yet.
+          This inspector runs server-side with documented Solana SDK decoders.
+          The same evaluator protects the agent and the opt-in vault checkout.
         </p>
       </section>
+
+      {modalOpen && report && (
+        <RiskModal
+          decision={report.decision}
+          findings={report.findings}
+          spokenSummary={report.spokenSummary}
+          onDismiss={() => setModalOpen(false)}
+        />
+      )}
     </main>
   );
 }

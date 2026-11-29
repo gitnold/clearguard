@@ -1,4 +1,5 @@
 import { PollarCheckout } from "@/app/components/pollar-checkout";
+import { VaultManager } from "@/app/components/vault-manager";
 
 const steps = [
   {
@@ -28,6 +29,7 @@ export default function Home() {
         </a>
         <nav className="topnav" aria-label="Main navigation">
           <a href="#how-it-works">How it works</a>
+          <a href="#vault">Policy vault</a>
           <a href="/agent">Attack drill</a>
           <a href="#checkout" className="nav-cta">Try checkout <span aria-hidden="true">↗</span></a>
         </nav>
@@ -93,14 +95,29 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="vault-section" id="vault">
+        <div className="section-intro">
+          <span className="eyebrow"><span className="eyebrow-line" /> ON-CHAIN ENFORCEMENT</span>
+          <h2>Policy that follows<br />the funds.</h2>
+          <p className="hero-description">
+            Create a devnet vault, deposit USDC, and let the deployed program
+            enforce per-transaction caps, allowlists, freezes, and timelocked
+            policy changes. Checkout can opt into this vault path; the direct
+            Pollar flow still works.
+          </p>
+        </div>
+        <VaultManager />
+      </section>
+
       <section className="honesty-note">
         <span className="honesty-icon">i</span>
         <p>
           <strong>What this demo protects:</strong> the checkout preflight blocks
-          recipients, tokens, and amounts outside the configured policy. Payment
-          approval and fee sponsorship are handled by Pollar. The Anchor vault
-          in this repository is a prototype, not an active on-chain enforcement
-          layer yet.
+          recipients, tokens, and amounts outside the configured policy. The
+          deployed devnet vault also enforces caps and allowlists on-chain for
+          funds held in that vault. It cannot protect existing external wallets;
+          a browser extension is future work. This demo uses server-held
+          devnet keypairs and must not be used for real funds.
         </p>
       </section>
 
