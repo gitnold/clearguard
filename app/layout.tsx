@@ -4,7 +4,7 @@ import "@pollar/react/styles.css";
 
 export const metadata: Metadata = {
   title: "ClearGuard",
-  description: "A Solana checkout with a payment policy preflight, powered by Pollar",
+  description: "ClearGuard checks who you are paying and how much before your money moves.",
 };
 
 export default function RootLayout({

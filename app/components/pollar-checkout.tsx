@@ -3,6 +3,7 @@
 import { PollarProvider, usePollar } from "@pollar/react";
 import { useState } from "react";
 import { RiskModal } from "@/app/components/risk-modal";
+import { plainReason } from "@/app/lib/findingCopy";
 import type {
   Decision,
   Finding,
@@ -17,6 +18,42 @@ const apiKey = process.env.NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY;
 const merchantAddress = process.env.NEXT_PUBLIC_CLEAR_GUARD_MERCHANT_ADDRESS ?? "";
 const usdcMint = process.env.NEXT_PUBLIC_SOLANA_USDC_MINT ?? "";
 const cluster = process.env.NEXT_PUBLIC_SOLANA_CLUSTER ?? "devnet";
+const networkErrorMessage =
+  "We couldn't reach the safety check. Nothing was paid. Try again.";
+
+function resultRows(preflight: PaymentCheckResponse, siteUrl: string) {
+  const codes = new Set(preflight.findings.map((finding) => finding.code));
+  const recipientOk =
+    !codes.has("RECIPIENT_NOT_APPROVED") && !codes.has("INVALID_DESTINATION");
+  const amountOk = !codes.has("AMOUNT_OVER_LIMIT") && !codes.has("INVALID_AMOUNT");
+  const websiteGiven = Boolean(siteUrl.trim());
+  const websiteOk =
+    websiteGiven && ![...codes].some((code) => code.startsWith("SITE_"));
+
+  return [
+    {
+      label: "Recipient",
+      ok: recipientOk,
+      detail: recipientOk ? "approved" : "not approved",
+    },
+    {
+      label: "Amount",
+      ok: amountOk,
+      detail: amountOk
+        ? `within your limit of ${preflight.policy.maxAmount} USDC`
+        : "above your limit",
+    },
+    {
+      label: "Website",
+      ok: websiteOk,
+      detail: websiteGiven
+        ? websiteOk
+          ? "matches the official one (checked by Firecrawl)"
+          : "did not match the official one (checked by Firecrawl)"
+        : "not given (checked by Firecrawl when added)",
+    },
+  ];
+}
 
 export function PollarCheckout() {
   if (!apiKey) {
@@ -24,10 +61,11 @@ export function PollarCheckout() {
       <div className="setup-notice">
         <span className="status-dot" />
         <div>
-          <strong>Pollar setup needed</strong>
+          <strong>Pollar needs setup</strong>
           <p>
-            Add the Pollar publishable key, merchant Solana address, and USDC
-            mint to <code>.env.local</code> to enable live checkout.
+            Pollar handles sign-in with Google, your wallet, and the payment
+            itself. Add its publishable key, the merchant address, and the USDC
+            mint to <code>.env.local</code> to enable payments.
           </p>
         </div>
       </div>
@@ -106,12 +144,12 @@ function Checkout() {
           decision: body.decision,
           findings: body.findings,
           spokenSummary: body.spokenSummary,
-          action: "direct",
+          action: useVault ? "vault" : "direct",
         });
       }
-    } catch (error) {
+    } catch {
       setPreflight(null);
-      setMessage(error instanceof Error ? error.message : "Payment check failed");
+      setMessage(networkErrorMessage);
     } finally {
       setBusy(false);
     }
@@ -122,7 +160,7 @@ function Checkout() {
     paymentAmount: string,
     payer: string,
   ) {
-    setMessage("Checking Solana for payment confirmation…");
+    setMessage("Checking the blockchain for your payment…");
     for (let attempt = 0; attempt < 8; attempt += 1) {
       try {
         const response = await fetch("/api/payment-confirm", {
@@ -144,7 +182,7 @@ function Checkout() {
         ) {
           const result = body as PaymentConfirmationResponse;
           setConfirmation(result);
-          setMessage(result.error ?? "The Solana transaction did not match this payment.");
+          setMessage(result.error ?? "The payment did not match what you reviewed.");
           return;
         }
         if (!response.ok) {
@@ -154,20 +192,16 @@ function Checkout() {
         const result = body as PaymentConfirmationResponse;
         setConfirmation(result);
         if (result.status === "confirmed") {
-          setMessage("Payment confirmed on Solana.");
+          setMessage("Payment confirmed on the blockchain.");
           return;
         }
         if (result.status === "failed") {
-          setMessage(result.error ?? "The Solana transaction failed.");
+          setMessage(result.error ?? "The payment did not go through.");
           return;
         }
-      } catch (error) {
+      } catch {
         setConfirmation(null);
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : "Could not verify the payment with Solana",
-        );
+        setMessage("We couldn't check this payment. Try again in a moment.");
         return;
       }
 
@@ -176,7 +210,7 @@ function Checkout() {
       }
     }
 
-    setMessage("Payment submitted; Solana has not confirmed it yet. Check again shortly.");
+    setMessage("Payment sent. The blockchain has not confirmed it yet; check again shortly.");
   }
 
   async function pay() {
@@ -192,7 +226,7 @@ function Checkout() {
       return;
     }
     if (!solanaWallet?.address) {
-      setMessage("A connected Solana wallet is required to make this payment.");
+      setMessage("Connect your wallet in Pollar to make this payment.");
       return;
     }
     if (
@@ -204,7 +238,7 @@ function Checkout() {
     ) {
       setPreflight(null);
       setCheckedPayment(null);
-      setMessage("Payment details changed. Review the payment again.");
+      setMessage("The payment details changed. Review it again.");
       return;
     }
     setBusy(true);
@@ -221,12 +255,12 @@ function Checkout() {
         setSignature(response.hash);
         await verifyPayment(response.hash, amount, solanaWallet.address);
       } else if (response.status === "cosign_pending") {
-        setMessage("Payment is waiting for the required wallet approval.");
+        setMessage("Payment is waiting for your wallet approval.");
       } else {
-        setMessage(response.message ?? response.details ?? "Pollar could not submit this payment.");
+        setMessage(response.message ?? response.details ?? "Pollar could not send this payment.");
       }
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Payment could not be sent");
+    } catch {
+      setMessage(networkErrorMessage);
     } finally {
       setBusy(false);
     }
@@ -259,12 +293,12 @@ function Checkout() {
       }
       if (body.status === "confirmed") {
         setSignature(body.signature ?? "");
-        setMessage("Vault checkout confirmed on devnet.");
+        setMessage("Payment confirmed from your vault.");
       } else if (!body.findings?.length) {
-        setMessage(body.error ?? "Vault checkout could not be completed");
+        setMessage(body.error ?? "The vault could not send this payment.");
       }
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Vault checkout failed");
+    } catch {
+      setMessage(networkErrorMessage);
     } finally {
       setBusy(false);
     }
@@ -277,7 +311,7 @@ function Checkout() {
           <div className="wallet-avatar">P</div>
           <div>
             <strong>Continue with Pollar</strong>
-            <p>Sign in to get your Solana wallet.</p>
+            <p>Sign-in with Google, your wallet, and the payment itself.</p>
           </div>
           <button className="button button-primary" onClick={() => login({ provider: "google" })}>
             Connect wallet <span aria-hidden="true">↗</span>
@@ -290,12 +324,12 @@ function Checkout() {
             <span>
               {solanaWallet?.address
                 ? `${solanaWallet.address.slice(0, 5)}…${solanaWallet.address.slice(-5)}`
-                : "Solana wallet not enabled in Pollar"}
+                : "Wallet not ready yet"}
             </span>
             <button className="text-button" onClick={logout}>Disconnect</button>
           </div>
 
-          <label className="field-label" htmlFor="payment-amount">Payment amount</label>
+          <label className="field-label" htmlFor="payment-amount">How much to pay</label>
           <div className="amount-field">
             <span>$</span>
             <input
@@ -321,7 +355,7 @@ function Checkout() {
           </div>
 
           <label className="field-label site-label" htmlFor="site-url">
-            Site requesting payment <span>(optional)</span>
+            Website asking for payment <span>(optional)</span>
           </label>
           <input
             id="site-url"
@@ -346,50 +380,59 @@ function Checkout() {
           <div className="merchant-row">
             <span className="merchant-mark">CG</span>
             <span>
-              <small>Paying ClearGuard merchant</small>
+              <small>Paying</small>
               <strong className="merchant-address">
                 {merchantAddress
                   ? `${merchantAddress.slice(0, 8)}…${merchantAddress.slice(-6)}`
                   : "Recipient not configured"}
               </strong>
             </span>
-            <span className="network-tag">{cluster.toUpperCase()}</span>
+            <span className="network-tag">Test network</span>
           </div>
 
           {preflight ? (
             <div className={`preflight-result ${preflight.decision}`}>
-              <span className="result-icon">{preflight.decision === "allow" ? "✓" : "!"}</span>
-              <div>
-                <strong>
-                  {preflight.decision === "allow"
-                    ? "Payment passes policy checks"
-                    : preflight.decision === "warn"
-                      ? "Review this payment before paying"
-                      : "Payment blocked by policy"}
-                </strong>
-                {preflight.findings.map((finding) => (
-                  <p key={finding.code}>
-                    <span className={`finding-code ${finding.severity}`}>
-                      {finding.code}
-                    </span>
-                    {finding.message}
+              {preflight.decision === "block" && (
+                <div className="blocked-summary">
+                  <span className="result-icon">✗</span>
+                  <div>
+                    <strong>We stopped this payment.</strong>
+                    <p>{plainReason(preflight.findings)}</p>
+                    <button
+                      type="button"
+                      className="hear-why"
+                      onClick={() =>
+                        setRiskModal({
+                          decision: preflight.decision,
+                          findings: preflight.findings,
+                          spokenSummary: preflight.spokenSummary,
+                          action: useVault ? "vault" : "direct",
+                        })
+                      }
+                    >
+                      Hear why
+                    </button>
+                    <small>
+                      ElevenLabs speaks the warning out loud in plain language.
+                    </small>
+                  </div>
+                </div>
+              )}
+              {preflight.decision === "warn" && (
+                <strong className="result-heading">Check this before you pay.</strong>
+              )}
+              <div className="result-rows">
+                {resultRows(preflight, siteUrl).map((row) => (
+                  <p className={`check-row ${row.ok ? "ok" : "fail"}`} key={row.label}>
+                    <span className="check-mark" aria-hidden="true">{row.ok ? "✓" : "✗"}</span>
+                    <strong>{row.label}</strong> {row.detail}
                   </p>
                 ))}
-                {preflight.decision === "allow" && (
-                  <p>
-                    Recipient verified · within {preflight.policy.maxAmount} USDC limit
-                    {siteUrl.trim() &&
-                    !preflight.findings.some((finding) => finding.code.startsWith("SITE_"))
-                      ? " · site verified"
-                      : ""}
-                  </p>
-                )}
               </div>
             </div>
           ) : (
             <p className="checkout-hint">
-              You&apos;ll review the recipient and amount before Pollar asks you to
-              approve the payment.
+              Review the recipient and amount. Then Pollar asks you to approve.
             </p>
           )}
 
@@ -398,7 +441,7 @@ function Checkout() {
             disabled={busy || !merchantAddress || !usdcMint || !solanaWallet?.address}
             onClick={() => void checkPayment()}
           >
-            {busy ? "Checking policy…" : "Review payment"}
+            {busy ? "Checking safety…" : "Review payment"}
             {!busy && <span aria-hidden="true">→</span>}
           </button>
 
@@ -410,8 +453,8 @@ function Checkout() {
               onChange={(event) => setUseVault(event.target.checked)}
             />
             <span>
-              <strong>Use ClearGuard vault</strong>
-              <small>On-chain caps and allowlist enforced by the devnet program</small>
+              <strong>Hold funds in my ClearGuard vault</strong>
+              <small>Limits are enforced by the blockchain itself.</small>
             </span>
           </label>
 
@@ -423,24 +466,19 @@ function Checkout() {
             checkedPayment.mint === usdcMint &&
             (checkedPayment.originUrl ?? "") === siteUrl.trim() && (
             <div className="confirm-actions">
-              <button className="button button-confirm button-wide" disabled={busy} onClick={() => void pay()}>
-                {busy ? "Waiting for Pollar…" : `Confirm $${amount} USDC payment`}
+              <button
+                className="button button-confirm button-wide"
+                disabled={busy}
+                onClick={() => void (useVault ? payViaVault() : pay())}
+              >
+                {busy ? "Waiting for confirmation…" : "Confirm payment"}
               </button>
-              {useVault && (
-                <button
-                  className="button button-secondary button-wide"
-                  disabled={busy}
-                  onClick={() => void payViaVault()}
-                >
-                  {busy ? "Submitting to vault…" : `Pay $${amount} through vault`}
-                </button>
-              )}
             </div>
           )}
 
           {vaultResult?.signature && (
             <p className="success-message">
-              Vault signature:{" "}
+              Sent through your vault:{" "}
               <a
                 href={vaultResult.explorerUrl}
                 target="_blank"
@@ -466,14 +504,16 @@ function Checkout() {
                 }
               }}
             >
-              {busy ? "Checking Solana…" : "Check confirmation"}
+              {busy ? "Checking the blockchain…" : "Check again"}
             </button>
           )}
 
           {message && (
             <p
               className={
-                confirmation?.status === "confirmed" ? "success-message" : "error-message"
+                confirmation?.status === "confirmed" || message.startsWith("Payment confirmed")
+                  ? "success-message"
+                  : "error-message"
               }
               role="status"
             >
@@ -486,7 +526,7 @@ function Checkout() {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    View transaction ↗
+                    View payment ↗
                   </a>
                 </>
               )}
@@ -495,15 +535,15 @@ function Checkout() {
 
           {confirmation?.status === "confirmed" && (
             <p className="success-message">
-              Verified USDC transfer · slot {confirmation.slot}
+              Payment confirmed on the blockchain.
             </p>
           )}
 
           {(!merchantAddress || !usdcMint || !solanaWallet?.address) && (
-            <p className="error-message">
+            <p className="checkout-hint">
               {!solanaWallet?.address
-                ? "Enable Solana wallet creation for this app in the Pollar dashboard."
-                : "Set the merchant address and the USDC mint for your Pollar-configured Solana network to enable payments."}
+                ? "Turn on wallet creation for this app in Pollar to continue."
+                : "Payments are not turned on yet. Add the merchant address and USDC mint for the test network."}
             </p>
           )}
 

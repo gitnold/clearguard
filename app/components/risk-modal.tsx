@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { plainReason } from "@/app/lib/findingCopy";
 import type { Decision, Finding } from "@/app/lib/types";
 
 interface RiskModalProps {
@@ -11,7 +12,7 @@ interface RiskModalProps {
   onDismiss: () => void;
 }
 
-/** Warn/block dialog. Plays ElevenLabs automatically and gates warn overrides. */
+/** Warn/block dialog. ElevenLabs speaks the reason; Hear why replays it. */
 export function RiskModal({
   decision,
   findings,
@@ -20,16 +21,26 @@ export function RiskModal({
   onDismiss,
 }: RiskModalProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
-  const [audioStatus, setAudioStatus] = useState("Speaking the warning…");
-  const top = [...findings].sort((a, b) => {
-    const rank = { low: 0, medium: 1, high: 2, critical: 3 } as const;
-    return rank[b.severity] - rank[a.severity];
-  })[0];
+  const [audioStatus, setAudioStatus] = useState("Preparing the spoken warning…");
+  const reason = plainReason(findings);
+
+  const playWarning = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio?.src) {
+      setAudioStatus("Preparing the spoken warning…");
+      return;
+    }
+    audio.currentTime = 0;
+    void audio.play().then(
+      () => setAudioStatus("ElevenLabs is speaking now."),
+      () => setAudioStatus("Tap Hear why to play the warning."),
+    );
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     let objectUrl: string | null = null;
-    const text = spokenSummary ?? top?.message;
+    const text = spokenSummary ?? reason;
     if (!text) return;
 
     const controller = new AbortController();
@@ -47,21 +58,19 @@ export function RiskModal({
         if (cancelled || !audioRef.current) return;
         objectUrl = URL.createObjectURL(blob);
         audioRef.current.src = objectUrl;
-        void audioRef.current.play().then(
-          () => setAudioStatus("Spoken warning playing"),
-          () => setAudioStatus("Play the spoken warning below"),
-        );
+        playWarning();
       })
       .catch(() => {
-        if (!cancelled) setAudioStatus("Spoken warning unavailable");
+        if (!cancelled) setAudioStatus("Spoken warning unavailable.");
       });
 
     return () => {
       cancelled = true;
       controller.abort();
+      audioRef.current?.pause();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [spokenSummary, top?.message]);
+  }, [spokenSummary, reason, playWarning]);
 
   return (
     <div className="modal-backdrop" role="presentation" onClick={onDismiss}>
@@ -72,37 +81,32 @@ export function RiskModal({
         aria-labelledby="risk-modal-title"
         onClick={(event) => event.stopPropagation()}
       >
-        <span className="card-kicker">CLEARGUARD RISK REVIEW</span>
+        <span className="card-kicker">Safety check</span>
         <h3 id="risk-modal-title">
-          {decision === "block" ? "This payment is blocked" : "Review before you pay"}
+          {decision === "block"
+            ? "We stopped this payment."
+            : "Check this before you pay."}
         </h3>
-        <p>{spokenSummary ?? top?.message ?? "ClearGuard found a policy issue."}</p>
-        <ul className="risk-modal-findings">
-          {findings.map((finding) => (
-            <li key={`${finding.code}-${finding.message}`}>
-              <span className={`finding-code ${finding.severity}`}>{finding.code}</span>
-              {finding.message}
-            </li>
-          ))}
-        </ul>
+        <p>{reason}</p>
         <div className="audio-status">
           <span className="status-dot" />
-          {audioStatus}
-          <audio ref={audioRef} controls aria-label="Spoken risk warning" />
+          <span>{audioStatus}</span>
+          <button type="button" className="hear-why" onClick={playWarning}>
+            Hear why
+          </button>
+          <audio ref={audioRef} aria-hidden="true" />
+          <small>ElevenLabs speaks the warning out loud in plain language.</small>
         </div>
         <div className="risk-modal-actions">
           <button className="button button-secondary" onClick={onDismiss}>
-            Cancel
+            {decision === "block" ? "Done" : "Cancel"}
           </button>
           {decision === "warn" && onOverride && (
             <button className="button button-confirm" onClick={onOverride}>
-              I understand, continue
+              Continue anyway
             </button>
           )}
         </div>
-        {decision === "block" && (
-          <p className="risk-modal-note">Blocked transactions cannot be overridden.</p>
-        )}
       </section>
     </div>
   );

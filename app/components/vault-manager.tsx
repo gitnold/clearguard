@@ -9,7 +9,7 @@ function usdc(baseUnits: string): string {
 }
 
 function countdown(seconds: number): string {
-  if (seconds <= 0) return "Ready to apply";
+  if (seconds <= 0) return "Ready now";
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const rest = seconds % 60;
@@ -83,53 +83,54 @@ export function VaultManager() {
     <div className="vault-manager">
       <div className="vault-head">
         <div>
-          <span className="card-kicker">DEVNET POLICY VAULT</span>
-          <h3>Protect funds on-chain</h3>
+          <span className="card-kicker">EXTRA PROTECTION</span>
+          <h3>Solana vault</h3>
+          <p className="vault-job">Holds your money and enforces limits even if you are tricked.</p>
         </div>
-        <span className="network-tag">DEVNET</span>
+        <span className="network-tag">Test network</span>
       </div>
 
       {vault ? (
         <div className="vault-status">
           <div className="vault-stat">
-            <small>Balance</small>
+            <small>Money in vault</small>
             <strong>{usdc(vault.balance)} USDC</strong>
           </div>
           <div className="vault-stat">
-            <small>Per-tx cap</small>
+            <small>Most at once</small>
             <strong>{usdc(vault.perTxCap)} USDC</strong>
           </div>
           <div className="vault-stat">
-            <small>Daily cap</small>
+            <small>Most per day</small>
             <strong>
               {usdc(vault.spentToday)} / {usdc(vault.dailyCap)} USDC
             </strong>
           </div>
           <div className="vault-stat">
-            <small>State</small>
+            <small>Status</small>
             <strong className={vault.frozen ? "frozen" : "active"}>
               {vault.frozen ? "Frozen" : "Active"}
             </strong>
           </div>
           <div className="vault-stat vault-wide">
-            <small>Allowlist</small>
+            <small>Approved recipients</small>
             <strong>
               {vault.allowlist.length > 0
                 ? vault.allowlist.map((item) => `${item.slice(0, 6)}…${item.slice(-4)}`).join(" · ")
-                : "Empty"}
+                : "None yet"}
             </strong>
           </div>
           {vault.pending.active && (
             <div className="vault-stat vault-wide pending">
-              <small>Pending policy change</small>
+              <small>Rule change waiting</small>
               <strong>
-                {countdown(vault.pending.secondsRemaining)} · apply after timelock
+                {countdown(vault.pending.secondsRemaining)} · ready when the timer ends
               </strong>
             </div>
           )}
         </div>
       ) : (
-        <p className="checkout-hint">No vault yet. Create one with the form below.</p>
+        <p className="checkout-hint">You don&apos;t have a vault yet. Create one to get started.</p>
       )}
 
       <div className="vault-actions">
@@ -153,14 +154,14 @@ export function VaultManager() {
           disabled={busy || !vault}
           onClick={() => void act("deposit", { amount: toUsdcBaseUnits(depositAmount) })}
         >
-          Deposit
+          Add money
         </button>
         <button
           className="button button-secondary"
           disabled={busy || !vault}
           onClick={() => void act("withdraw", { amount: toUsdcBaseUnits(withdrawAmount) })}
         >
-          Withdraw
+          Take money out
         </button>
         <button
           className="button button-danger"
@@ -180,15 +181,15 @@ export function VaultManager() {
 
       <div className="vault-fields">
         <label>
-          Per-tx cap (USDC)
+          Most you can send at once (USDC)
           <input value={perTxCap} onChange={(event) => setPerTxCap(event.target.value)} />
         </label>
         <label>
-          Daily cap (USDC)
+          Most you can send per day (USDC)
           <input value={dailyCap} onChange={(event) => setDailyCap(event.target.value)} />
         </label>
         <label>
-          Timelock (seconds)
+          Waiting period before rule changes (seconds)
           <input
             type="number"
             min="0"
@@ -198,25 +199,25 @@ export function VaultManager() {
           />
         </label>
         <label>
-          Allowlist (comma-separated owner addresses)
+          Approved recipients (wallet addresses, separated by commas)
           <input
-            placeholder="merchant address, agent address"
+            placeholder="wallet address, another wallet address"
             value={allowlist}
             onChange={(event) => setAllowlist(event.target.value)}
           />
         </label>
         <label>
-          Deposit (USDC)
+          Add money (USDC)
           <input value={depositAmount} onChange={(event) => setDepositAmount(event.target.value)} />
         </label>
         <label>
-          Withdraw (USDC)
+          Take money out (USDC)
           <input value={withdrawAmount} onChange={(event) => setWithdrawAmount(event.target.value)} />
         </label>
         <label>
-          Operator address (optional)
+          Helper wallet, optional (for example an AI agent allowed to send payments)
           <input
-            placeholder="defaults to OPERATOR_SECRET_KEY"
+            placeholder="optional wallet address"
             value={operator}
             onChange={(event) => setOperator(event.target.value)}
           />
@@ -236,7 +237,7 @@ export function VaultManager() {
               })
             }
           >
-            Propose policy change
+            Propose rule change
           </button>
           <button className="button button-secondary" disabled={busy} onClick={() => void act("apply")}>
             Apply change
@@ -249,7 +250,7 @@ export function VaultManager() {
             disabled={busy || !operator}
             onClick={() => void act("set-operator", { operator })}
           >
-            Set operator
+            Set helper wallet
           </button>
         </div>
       )}
@@ -263,8 +264,7 @@ export function VaultManager() {
       )}
       {error && <p className="error-message" role="alert">{error}</p>}
       <p className="checkout-hint">
-        Devnet demo: owner and operator keypairs live on the server. Do not use
-        this custody model for real funds.
+        Test network: play money only. Do not use real funds.
       </p>
     </div>
   );
