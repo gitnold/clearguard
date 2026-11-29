@@ -29,14 +29,15 @@ export function getConnection(): Connection {
 }
 
 /**
- * Keypairs are read only on the server and never logged or returned. Prefer a
- * path to a gitignored devnet keypair file; inline JSON is accepted for
- * backwards compatibility but must not be committed.
+ * Keypairs are read only on the server and never logged or returned. Locally,
+ * prefer a path to a gitignored devnet keypair file. On serverless hosts, paste
+ * the JSON array from that file into *_SECRET_KEY instead. Never commit it.
  */
 function readKeypair(raw: string): Keypair {
   const trimmed = raw.trim();
+  const inlineJson = trimmed.startsWith("{") || trimmed.startsWith("[");
   let contents = trimmed;
-  if (!trimmed.startsWith("{")) {
+  if (!inlineJson) {
     const path = trimmed.startsWith("~/")
       ? `${homedir()}/${trimmed.slice(2)}`
       : trimmed;
@@ -52,7 +53,7 @@ function keypairFromEnv(...names: string[]): Keypair | null {
     try {
       return readKeypair(raw);
     } catch {
-      throw new Error(`${names[0]} is not a valid Solana keypair`);
+      throw new Error(`${names.join(" or ")} is not a valid Solana keypair`);
     }
   }
   return null;
@@ -65,7 +66,11 @@ export function getOwnerKeypair(): Keypair {
     "OPERATOR_KEYPAIR_PATH",
     "OPERATOR_SECRET_KEY",
   );
-  if (!keypair) throw new Error("VAULT_OWNER_KEYPAIR_PATH is not configured");
+  if (!keypair) {
+    throw new Error(
+      "VAULT_OWNER_KEYPAIR_PATH or VAULT_OWNER_SECRET_KEY is not configured",
+    );
+  }
   return keypair;
 }
 
@@ -76,7 +81,11 @@ export function getOperatorKeypair(): Keypair {
     "VAULT_OWNER_KEYPAIR_PATH",
     "VAULT_OWNER_SECRET_KEY",
   );
-  if (!keypair) throw new Error("OPERATOR_KEYPAIR_PATH is not configured");
+  if (!keypair) {
+    throw new Error(
+      "OPERATOR_KEYPAIR_PATH or OPERATOR_SECRET_KEY is not configured",
+    );
+  }
   return keypair;
 }
 

@@ -62,6 +62,32 @@ preview URL needs its own entry. Optional services degrade gracefully when
 unset. Vault and agent routes require server-held devnet keys and remain
 disabled otherwise.
 
+### Demo keys for the vault and `/agent`
+
+The vault and prompt-injection drill need a server-held devnet keypair. Create
+one locally and fund it on the test network:
+
+```bash
+solana-keygen new --no-bip39-passphrase --outfile clearguard-demo.keypair.json
+solana address -k clearguard-demo.keypair.json
+solana airdrop 2 "$(solana address -k clearguard-demo.keypair.json)" --url devnet
+```
+
+`*.keypair.json` is gitignored. Fund devnet USDC as well if you want deposits
+and vault checkout.
+
+- **Local:** set `OPERATOR_KEYPAIR_PATH=./clearguard-demo.keypair.json`. The
+  same key is used as the owner unless `VAULT_OWNER_KEYPAIR_PATH` is also set.
+- **Vercel:** do not use a file path. Add `OPERATOR_SECRET_KEY` in
+  **Settings → Environment Variables** and paste the full JSON number array
+  from the keypair file. Optionally add `VAULT_OWNER_SECRET_KEY` with the same
+  value. Apply it to Production and Preview, then redeploy.
+
+The configured keypair must own and operate an initialized, funded vault. A
+brand-new key needs a vault created from the page before the drill can submit
+its rejected devnet transaction. Never commit the keypair or paste it into
+chat, issues, or logs.
+
 ## Demo flow
 
 1. Open `/` and sign in with Pollar.
