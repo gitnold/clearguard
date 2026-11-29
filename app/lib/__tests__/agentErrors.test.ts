@@ -25,6 +25,16 @@ describe("describeAgentFailure", () => {
     });
   });
 
+  it("explains a missing vault token account even when the message is empty", () => {
+    const error = Object.assign(new Error(""), {
+      name: "TokenAccountNotFoundError",
+    });
+    expect(describeAgentFailure(error)).toEqual({
+      message: "The demo vault has no funded token account. Create and fund a vault first.",
+      status: 503,
+    });
+  });
+
   it("explains insufficient devnet SOL", () => {
     expect(describeAgentFailure(new Error("insufficient lamports for fee"))).toEqual({
       message: "The demo key needs more devnet SOL. Airdrop on devnet and try again.",

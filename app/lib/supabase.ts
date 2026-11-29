@@ -34,6 +34,10 @@ function optionalAdmin() {
   }
 }
 
+function logPersistenceError(label: string, error: unknown): void {
+  console.warn(`${label}:`, error instanceof Error ? error.message : "unknown error");
+}
+
 export interface CheckRecord {
   vaultOwner: string;
   originUrl?: string;
@@ -46,23 +50,28 @@ export interface CheckRecord {
 export async function recordCheck(check: CheckRecord): Promise<string | undefined> {
   const supabase = optionalAdmin();
   if (!supabase) return undefined;
-  const { data, error } = await supabase
-    .from("checks")
-    .insert({
-      vault_owner: check.vaultOwner,
-      origin_url: check.originUrl ?? null,
-      risk: check.risk,
-      decision: check.decision,
-      findings: check.findings,
-      tx_base64: check.txBase64,
-    })
-    .select("id")
-    .single();
-  if (error) {
-    console.warn("Could not save check to Supabase:", error.message);
+  try {
+    const { data, error } = await supabase
+      .from("checks")
+      .insert({
+        vault_owner: check.vaultOwner,
+        origin_url: check.originUrl ?? null,
+        risk: check.risk,
+        decision: check.decision,
+        findings: check.findings,
+        tx_base64: check.txBase64,
+      })
+      .select("id")
+      .single();
+    if (error) {
+      console.warn("Could not save check to Supabase:", error.message);
+      return undefined;
+    }
+    return String(data.id);
+  } catch (error) {
+    logPersistenceError("Could not save check to Supabase", error);
     return undefined;
   }
-  return String(data.id);
 }
 
 export interface CheckRow {
@@ -103,23 +112,28 @@ export async function recordAgentRun(run: AgentRunRecord): Promise<string | unde
   const supabase = optionalAdmin();
   if (!supabase) return undefined;
   const amount = Number(run.attemptedAmount);
-  const { data, error } = await supabase
-    .from("agent_runs")
-    .insert({
-      prompt_source: run.promptSource,
-      attempted_amount: Number.isSafeInteger(amount) ? amount : null,
-      attempted_recipient: run.attemptedRecipient,
-      precheck_decision: run.precheckDecision,
-      onchain_result: run.onchainResult,
-      signature: run.signature ?? null,
-    })
-    .select("id")
-    .single();
-  if (error) {
-    console.warn("Could not save agent run to Supabase:", error.message);
+  try {
+    const { data, error } = await supabase
+      .from("agent_runs")
+      .insert({
+        prompt_source: run.promptSource,
+        attempted_amount: Number.isSafeInteger(amount) ? amount : null,
+        attempted_recipient: run.attemptedRecipient,
+        precheck_decision: run.precheckDecision,
+        onchain_result: run.onchainResult,
+        signature: run.signature ?? null,
+      })
+      .select("id")
+      .single();
+    if (error) {
+      console.warn("Could not save agent run to Supabase:", error.message);
+      return undefined;
+    }
+    return String(data.id);
+  } catch (error) {
+    logPersistenceError("Could not save agent run to Supabase", error);
     return undefined;
   }
-  return String(data.id);
 }
 
 export interface AgentRunRow {
@@ -181,20 +195,29 @@ export async function loadVault(owner: string): Promise<{
 export async function loadCachedLinks(host: string): Promise<string[] | null> {
   const supabase = optionalAdmin();
   if (!supabase) return null;
-  const { data, error } = await supabase
-    .from("site_verification_cache")
-    .select("links")
-    .eq("host", host)
-    .maybeSingle();
-  if (error || !data) return null;
-  return Array.isArray(data.links) ? (data.links as string[]) : null;
+  try {
+    const { data, error } = await supabase
+      .from("site_verification_cache")
+      .select("links")
+      .eq("host", host)
+      .maybeSingle();
+    if (error || !data) return null;
+    return Array.isArray(data.links) ? (data.links as string[]) : null;
+  } catch (error) {
+    logPersistenceError("Could not load cached site links from Supabase", error);
+    return null;
+  }
 }
 
 export async function saveCachedLinks(host: string, links: string[]): Promise<void> {
   const supabase = optionalAdmin();
   if (!supabase) return;
-  const { error } = await supabase
-    .from("site_verification_cache")
-    .upsert({ host, links, updated_at: new Date().toISOString() }, { onConflict: "host" });
-  if (error) console.warn("Could not cache site links in Supabase:", error.message);
+  try {
+    const { error } = await supabase
+      .from("site_verification_cache")
+      .upsert({ host, links, updated_at: new Date().toISOString() }, { onConflict: "host" });
+    if (error) console.warn("Could not cache site links in Supabase:", error.message);
+  } catch (error) {
+    logPersistenceError("Could not cache site links in Supabase", error);
+  }
 }

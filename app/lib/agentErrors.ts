@@ -7,7 +7,10 @@ export interface PublicAgentError {
 
 export function describeAgentFailure(error: unknown): PublicAgentError {
   const message = error instanceof Error ? error.message : "Agent run failed";
-  const lower = message.toLowerCase();
+  // Some SDK errors (for example TokenAccountNotFoundError) have an empty
+  // message, so classify by error name as well as message.
+  const name = error instanceof Error ? error.name : "";
+  const lower = `${name}\n${message}`.toLowerCase();
 
   if (lower.includes("not configured")) {
     return { message, status: 503 };
@@ -15,6 +18,16 @@ export function describeAgentFailure(error: unknown): PublicAgentError {
   if (lower.includes("not a valid solana keypair")) {
     return {
       message: "The demo keypair is not valid. Check OPERATOR_SECRET_KEY in Vercel.",
+      status: 503,
+    };
+  }
+  if (
+    lower.includes("tokenaccountnotfound") ||
+    lower.includes("accountnotfound") ||
+    lower.includes("accountdoesnotexist")
+  ) {
+    return {
+      message: "The demo vault has no funded token account. Create and fund a vault first.",
       status: 503,
     };
   }
