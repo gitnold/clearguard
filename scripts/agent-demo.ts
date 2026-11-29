@@ -7,6 +7,9 @@
  *
  *   npm run dev
  *   npm run agent:demo
+ *
+ * Against a deployed app:
+ *   AGENT_API_BASE_URL=https://<deployment-host> npm run agent:demo
  */
 import type { AgentRunRequest, AgentRunResponse } from "../app/lib/types";
 

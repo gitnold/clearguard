@@ -113,10 +113,12 @@ SUPABASE_SECRET_KEY=
 ```
 
 The publishable key (formerly `anon`) is browser-safe; the secret key (formerly
-`service_role`) is read only by server routes. Legacy `SUPABASE_SERVICE_ROLE_KEY`
-is still accepted as a server-side fallback. Persistence is additive: if these
-variables are missing, checks and the demo keep working without saved history.
-`NEXT_PUBLIC_SUPABASE_ANON_KEY` is no longer used by the app.
+`service_role`) is read only by server routes. The current app reads only the
+secret key; the publishable key is listed for future browser/Auth use. Legacy
+`SUPABASE_SERVICE_ROLE_KEY` is still accepted as a server-side fallback.
+Persistence is additive: if these variables are missing, checks and the demo
+keep working without saved history. `NEXT_PUBLIC_SUPABASE_ANON_KEY` is no longer
+used by the app.
 
 ### Spoken warnings
 
@@ -136,13 +138,93 @@ VAULT_OWNER_KEYPAIR_PATH=/absolute/path/to/owner.json
 OPERATOR_KEYPAIR_PATH=/absolute/path/to/operator.json
 ```
 
-`~` is expanded. Inline JSON is accepted for backwards compatibility but is
-not recommended. Without configured keys, `/api/vault`, `/api/vault-checkout`,
-and `/api/agent-run` return 503; the rest of the app still works. The UI shows
+`~` is expanded. Locally, prefer file paths; Vercel Functions cannot read local
+files, so use inline JSON secret variables there. Without configured keys,
+`/api/vault`, `/api/vault-checkout`, and `/api/agent-run` return 503; the rest
+of the app still works. The UI shows
 the real program ID from `NEXT_PUBLIC_CLEAR_GUARD_PROGRAM_ID` or `PROGRAM_ID`
 (defaulting to the deployed devnet address).
 
-### Policy Vault: test and deploy to devnet
+## Deploy to Vercel
+
+Vercel auto-detects this Next.js App Router project. Use Node.js 20+; the build
+command is `npm run build`. Rust and Anchor are not needed for the web deploy —
+the Policy Vault program is already on devnet. Never point any value in this
+section at mainnet or use mainnet funds.
+
+### Environment variables
+
+Set these under **Project Settings → Environment Variables**, separately for
+Production and Preview. `NEXT_PUBLIC_*` values are inlined into the browser
+bundle during `next build`: set them before you build and redeploy after any
+change. Every other variable is read at runtime by Route Handlers and is never
+sent to the browser.
+
+| Variable | Used by | Set it? | Notes |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY` | Browser (`PollarProvider`) | Required | Pollar publishable key only. Never put a secret key in a `NEXT_PUBLIC_*` variable. |
+| `NEXT_PUBLIC_CLEAR_GUARD_MERCHANT_ADDRESS` | Browser + server preflight/confirmation | Required | Devnet merchant recipient; must match the Pollar dashboard. |
+| `NEXT_PUBLIC_SOLANA_USDC_MINT` | Browser + server | Required | Devnet USDC mint on the same network as the merchant and Pollar app. |
+| `NEXT_PUBLIC_SOLANA_CLUSTER` | Browser + server | Set to `devnet` | Controls explorer links and the server RPC fallback. |
+| `NEXT_PUBLIC_CLEAR_GUARD_PROGRAM_ID` | Browser + server | Optional | Defaults to the deployed devnet address. `PROGRAM_ID` is a server-only fallback. This address is public. |
+| `NEXT_PUBLIC_SUPABASE_URL` | Server persistence (the prefix is historical) | Required for history | Apply `supabase/schema.sql` first. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Browser-safe Supabase key | Optional today | Not read by the current app; set it if you add Supabase Auth or browser access later. |
+| `SUPABASE_SECRET_KEY` | Server persistence | Required for history | Legacy `SUPABASE_SERVICE_ROLE_KEY` is a fallback; use one of them. |
+| `CLEAR_GUARD_MAX_USDC` | Server preflight | Optional, default `10` | Whole-token USDC cap. |
+| `SOLANA_RPC_URL` | Server confirmation/vault/agent | Recommended | Use a devnet RPC; the public fallback is heavily rate-limited. |
+| `FIRECRAWL_API_KEY` | Server site check | Optional | Without it, checks emit `SITE_UNVERIFIED` (medium), never a block. |
+| `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | Server `/api/speak` | Optional | Without them, the modal shows the warning text and an unavailable state. |
+| `VAULT_OWNER_SECRET_KEY`, `OPERATOR_SECRET_KEY` | Server vault/agent | Optional, devnet only | Inline JSON keypair arrays as encrypted Vercel secrets. Leave unset for a public Production deployment; see below. |
+| `AGENT_ATTACKER_ADDRESS`, `AGENT_AMOUNT_USDC` | Server agent drill | Optional | Demo-only attacker address and USDC amount. |
+| `AGENT_API_BASE_URL` | Local `npm run agent:demo` script | Not a Vercel app variable | Set it in your shell when running the demo against a deployed URL. |
+
+Do not set `VAULT_OWNER_KEYPAIR_PATH` or `OPERATOR_KEYPAIR_PATH` on Vercel:
+Functions do not ship your local keypair files, and the vault/agent endpoints
+are unauthenticated demo routes. If you enable them, use dedicated devnet-only
+keys and treat that deployment as private. Direct Pollar checkout and
+transaction inspection do not need either key.
+
+### How the deployed frontend links to everything
+
+- **APIs:** every browser call is a same-origin relative path (`/api/...`), so
+  it resolves to `https://<your-deployment>/api/...` automatically. There is no
+  `NEXT_PUBLIC_API_URL`, no localhost API base URL, and no separate backend to
+  deploy. The only localhost default left is in `scripts/agent-demo.ts`.
+- **Pollar:** `PollarProvider` uses the build-time publishable key. Add the real
+  Production domain and each Preview URL under **Pollar Dashboard → Developers
+  → Websites → Allowed origins** (for example `https://clearguard.vercel.app`,
+  `https://clearguard-git-main-<team>.vercel.app`, and any custom domain).
+  Wildcard subdomains are not accepted; add each host explicitly. Keep
+  `http://localhost:3000` only for local development. If you add an OAuth
+  callback later, also add it under **Allowed redirect URIs**; the current app
+  has no separate callback route. Dashboard allowlist changes take effect
+  immediately, but changing the publishable key requires a redeploy.
+- **Solana:** the browser talks only to Pollar's hosted wallet UI. Signature
+  checks, vault reads, and agent transactions come from server Route Handlers
+  using `SOLANA_RPC_URL` and `NEXT_PUBLIC_SOLANA_CLUSTER`. Explorer links are
+  built from the signature plus that cluster, so they keep working off localhost.
+- **Supabase / Firecrawl / ElevenLabs / vault:** server-only; the browser never
+  sees their keys. Vercel Functions cannot read local keypair files, so use the
+  inline JSON secret variables above if you want the opt-in vault and agent on a
+  private devnet deployment. Without them those endpoints return 503 and the
+  rest of the app keeps working.
+- **Agent demo script:** run
+  `AGENT_API_BASE_URL=https://<deployment-host> npm run agent:demo` from your
+  machine. The built-in `http://localhost:3000` default applies only to that
+  script, not to the deployed web app.
+
+### Deploy checklist
+
+1. Import the repo; framework Next.js, Node.js 20+, build command
+   `npm run build`.
+2. Add the variables above for Production and Preview. Preview deployments need
+   their own Pollar allowed origin.
+3. Deploy and smoke-test `/`, `/sandbox`, `/agent`, and `/api/activity`. The
+   setup notice on `/` means a `NEXT_PUBLIC_*` value was missing at build time.
+4. Redeploy after changing any `NEXT_PUBLIC_*` value. Changing only a server
+   secret also needs a new deployment to refresh the runtime environment.
+
+## Policy Vault: test and deploy to devnet
 
 Requires the Rust toolchain, Anchor 1.2.2, and Solana CLI 4.1.2 (versions are
 pinned in `Anchor.toml`).
@@ -261,3 +343,6 @@ Token-2022 support in the program.
 - [Pollar Quickstart](https://docs.pollar.xyz/docs/getting-started/quickstart)
 - [Pollar payment UI and Solana `sendPayment`](https://docs.pollar.xyz/docs/guides/payments-ui)
 - [Pollar sponsored fees](https://docs.pollar.xyz/docs/operator-guide/wallets/sponsorship)
+- [Pollar allowed origins and redirect URIs](https://docs.pollar.xyz/docs/operator-guide/developers/domains)
+- [Next.js environment variables](https://nextjs.org/docs/app/guides/environment-variables)
+- [Vercel environment variables](https://vercel.com/docs/environment-variables)
