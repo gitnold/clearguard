@@ -89,7 +89,7 @@ export function numberToWords(value: string): string {
   return negative ? `minus ${spoken}` : spoken;
 }
 
-/** Spells out numerals so ElevenLabs reads amounts naturally. */
+/** Spells out numerals so spoken warnings read amounts naturally. */
 export function spellOutNumbers(message: string): string {
   return message.replace(/\d+(?:\.\d+)?/g, (match) => numberToWords(match));
 }

@@ -3,7 +3,7 @@ import { synthesizeSpeech } from "@/app/lib/speech";
 
 export const runtime = "nodejs";
 
-/** ElevenLabs Flash v2.5 -> MP3. Used automatically by the risk modal. */
+/** Optional ElevenLabs Flash v2.5 -> MP3 upgrade for the risk modal. */
 export async function POST(request: Request) {
   let text: unknown;
   try {

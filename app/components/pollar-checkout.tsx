@@ -413,7 +413,8 @@ function Checkout() {
                       Hear why
                     </button>
                     <small>
-                      ElevenLabs speaks the warning out loud in plain language.
+                      Your browser speaks the warning right away. ElevenLabs is
+                      an optional upgrade.
                     </small>
                   </div>
                 </div>

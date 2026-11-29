@@ -58,7 +58,7 @@ const steps = [
   {
     number: "04",
     title: "You hear the result.",
-    copy: "ElevenLabs reads out a short, calm summary. A risky payment is blocked.",
+    copy: "A short, calm summary is read out loud. A risky payment is blocked.",
   },
   {
     number: "05",
