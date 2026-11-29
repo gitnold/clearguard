@@ -150,10 +150,18 @@ export async function submitTransaction(
   signers: Keypair[] = [],
   skipPreflight = false,
 ): Promise<string> {
-  if (signers.length > 0) transaction.sign(...signers);
+  // Anchor's MethodsBuilder.transaction() returns an unsigned transaction
+  // without a blockhash. Fetch one before signing, otherwise Transaction.sign()
+  // fails with "Transaction recentBlockhash required".
   if (!transaction.recentBlockhash || transaction.lastValidBlockHeight === undefined) {
-    throw new Error("Transaction is missing a recent blockhash");
+    if (transaction.signatures.some(({ signature }) => signature !== null)) {
+      throw new Error("Cannot add a recent blockhash to a partially signed transaction");
+    }
+    const latest = await connection.getLatestBlockhash("confirmed");
+    transaction.recentBlockhash = latest.blockhash;
+    transaction.lastValidBlockHeight = latest.lastValidBlockHeight;
   }
+  if (signers.length > 0) transaction.sign(...signers);
   const signature = await connection.sendRawTransaction(transaction.serialize(), {
     skipPreflight,
     preflightCommitment: "confirmed",

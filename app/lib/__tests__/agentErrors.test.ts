@@ -32,6 +32,13 @@ describe("describeAgentFailure", () => {
     });
   });
 
+  it("explains an unprepared transaction without blaming network load", () => {
+    expect(describeAgentFailure(new Error("Transaction recentBlockhash required"))).toEqual({
+      message: "The demo transaction could not be prepared. Try again in a moment.",
+      status: 503,
+    });
+  });
+
   it("hides unknown internal failures", () => {
     expect(describeAgentFailure(new Error("db password leaked"))).toEqual({
       message: "Agent run could not be completed.",

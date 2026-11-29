@@ -51,7 +51,7 @@ export function describeAgentFailure(error: unknown): PublicAgentError {
   }
   if (lower.includes("blockhash")) {
     return {
-      message: "The test network was busy. Try again.",
+      message: "The demo transaction could not be prepared. Try again in a moment.",
       status: 503,
     };
   }
